@@ -568,11 +568,11 @@ function quickChannelForm(at) {
         root.querySelector('#qk-kinds').innerHTML = QUICK.map(q => `<button type="button" class="qk-btn big${q.id === st.kind ? ' on' : ''}" data-kind="${q.id}"><b>${esc(q.label)}</b><span>${esc(q.sub([F, T]))}</span></button>`).join('');
         const vias = st.via.map((v, i) => `<div class="qk-via"><span class="qk-bar">⊂⊃</span><b>${esc(locName(v))}</b><button type="button" class="qk-x" data-unvia="${i}" title="Remove this barrel">✕</button></div>`).join('');
         root.querySelector('#qk-route').innerHTML = `
-            <div class="qk-side"><div class="qk-h">From</div><div class="qk-row">${locBtns('from', st.from, [st.to])}</div></div>
+            <div class="qk-side from"><div class="qk-h">From</div><div class="qk-row">${locBtns('from', st.from, [st.to, ...st.via])}</div></div>
             <div class="qk-mid"><div class="qk-h">Via</div>${vias}
               ${st.adding >= 0 ? `<div class="qk-row qk-pick">${locBtns('via', '', stops())}</div>` : ''}
               <button type="button" class="qk-btn plus" data-addvia="1" title="Add a via point: a barrel at another location"><b>+</b><span>via / barrel</span></button></div>
-            <div class="qk-side"><div class="qk-h">To</div><div class="qk-row">${locBtns('to', st.to, [st.from])}</div></div>`;
+            <div class="qk-side to"><div class="qk-h">To</div><div class="qk-row">${locBtns('to', st.to, [st.from, ...st.via])}</div></div>`;
         root.querySelector('#qk-ab').innerHTML = k.ab ? `<button type="button" class="qk-btn${st.aIsA ? ' on' : ''}" data-ab="1"><b>A at ${esc(F)}</b><span>B at ${esc(T)}</span></button><button type="button" class="qk-btn${!st.aIsA ? ' on' : ''}" data-ab="0"><b>B at ${esc(F)}</b><span>A at ${esc(T)}</span></button>` : '';
         root.querySelector('#qk-la').textContent = `At ${F}`;
         root.querySelector('#qk-lb').textContent = `At ${T}`;
