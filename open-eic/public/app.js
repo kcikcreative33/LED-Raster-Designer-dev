@@ -512,7 +512,88 @@ function wireBarrelRows(root, ch, again) {
 // A channel: its type (which sets the strand count and how they run), the
 // fiber it rides, and what it plugs into at each end of that fiber. Its
 // strands are the first free ones on the fiber, picked when it is saved.
-function channelForm(ch, at) {
+// The new-channel form: big buttons for a touchscreen, five kinds of line.
+// ("More options…" opens the full form.)
+const QUICK = [
+    { id: 'sdi-tx', label: 'SDI TX', type: 'sdi', strands: 1, flow: 'a2b', sub: end => `${end[0]} → ${end[1]}` },
+    { id: 'sdi-rx', label: 'SDI RX', type: 'sdi', strands: 1, flow: 'b2a', sub: end => `${end[1]} → ${end[0]}` },
+    { id: 'net', label: 'Network', type: 'sfp-bidi', strands: 1, flow: 'bidi', ab: true, sub: () => 'BiDi A / B · 1 strand' },
+    { id: 'audio', label: 'Audio', type: 'audio', strands: 1, flow: 'bidi', ab: true, sub: () => 'A / B · 1 strand' },
+    { id: 'camera', label: 'Camera SHED', type: 'camera', strands: 2, flow: 'straight', sub: () => 'A to A, B to B · 2 strands' },
+];
+function quickChannelForm(at) {
+    if (!project.cables.length) return toast('Add a fiber cable first.');
+    const lastFiber = localGet('ofp.lastFiber', '');
+    const st = {
+        kind: localGet('ofp.quickKind', 'sdi-tx'),
+        cableId: at ? at.cableId : project.cables.some(c => c.id === lastFiber) ? lastFiber : project.cables[0].id,
+        aIsA: true, count: 1,
+    };
+    const cab = () => project.cables.find(c => c.id === st.cableId);
+    const ends = () => { const c = cab(); return [locName(c.fromLoc), locName(c.toLoc)]; };
+    const kind = () => QUICK.find(k => k.id === st.kind) || QUICK[0];
+    const html = `<div class="full qk">
+        ${at ? '' : `<div class="qk-h">Fiber</div><div class="qk-row" id="qk-fibers"></div>`}
+        <div class="qk-h">What is it?</div><div class="qk-row qk-kinds" id="qk-kinds"></div>
+        <div class="qk-row" id="qk-ab"></div>
+        <div class="qk-ends">
+          <div><div class="qk-h" id="qk-la"></div><input type="text" name="aName" placeholder="Device"><input type="text" name="aPort" placeholder="Port"></div>
+          <div><div class="qk-h" id="qk-lb"></div><input type="text" name="bName" placeholder="Device"><input type="text" name="bPort" placeholder="Port"></div>
+        </div>
+        <div class="qk-ends">
+          <div><div class="qk-h">Name (optional)</div><input type="text" name="name" placeholder="e.g. Cam 1, Program return"></div>
+          <div><div class="qk-h">How many</div><div class="qk-count"><button type="button" class="qk-btn" data-n="-1">−</button><b id="qk-n">1</b><button type="button" class="qk-btn" data-n="1">+</button></div></div>
+        </div>
+        <p class="hint" id="qk-next"></p>
+        <button type="button" class="btn btn-sm" id="qk-more">More options…</button>
+      </div>`;
+    const draw = root => {
+        const c = cab(), [ea, eb] = ends(), k = kind();
+        const fib = root.querySelector('#qk-fibers');
+        if (fib) fib.innerHTML = project.cables.map(x => `<button type="button" class="qk-btn${x.id === st.cableId ? ' on' : ''}" data-fiber="${esc(x.id)}"><b>${esc(x.name || cableTitle(x))}</b><span>${esc(locName(x.fromLoc))} ⇄ ${esc(locName(x.toLoc))}</span></button>`).join('');
+        root.querySelector('#qk-kinds').innerHTML = QUICK.map(q => `<button type="button" class="qk-btn big${q.id === st.kind ? ' on' : ''}" data-kind="${q.id}"><b>${esc(q.label)}</b><span>${esc(q.sub([ea, eb]))}</span></button>`).join('');
+        root.querySelector('#qk-ab').innerHTML = k.ab ? `<button type="button" class="qk-btn${st.aIsA ? ' on' : ''}" data-ab="1"><b>A at ${esc(ea)}</b><span>B at ${esc(eb)}</span></button><button type="button" class="qk-btn${!st.aIsA ? ' on' : ''}" data-ab="0"><b>B at ${esc(ea)}</b><span>A at ${esc(eb)}</span></button>` : '';
+        root.querySelector('#qk-la').textContent = `At ${ea}`;
+        root.querySelector('#qk-lb').textContent = `At ${eb}`;
+        root.querySelector('#qk-n').textContent = st.count;
+        const want = at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, i) => at.strand + i) : [];
+        const trial = autoAssign({ ...project, channels: [...project.channels, { id: '__new', cableId: c.id, strands: k.strands, assigned: want }] }).assignments.__new;
+        root.querySelector('#qk-next').textContent = trial ? `It goes on ${c.name || cableTitle(c)}: ${trial.strands.map(x => strandName(x, c)).join(', ')}${st.count > 1 ? `, and on from there for all ${st.count}` : ''}.` : `${c.name} has no ${k.strands} good strand${k.strands > 1 ? 's' : ''} left.`;
+    };
+    const wire = root => {
+        draw(root);
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.fiber) { st.cableId = b.dataset.fiber; at = null; }
+            else if (b.dataset.kind) { st.kind = b.dataset.kind; localSet('ofp.quickKind', st.kind); }
+            else if (b.dataset.ab) st.aIsA = b.dataset.ab === '1';
+            else if (b.dataset.n) st.count = Math.max(1, Math.min(48, st.count + +b.dataset.n));
+            else if (b.id === 'qk-more') { closeModal(); return channelForm(null, at, true); }
+            else return;
+            draw(root);
+        });
+    };
+    openModal('New channel', html, root => {
+        const k = kind(), c = cab();
+        localSet('ofp.lastFiber', c.id);
+        const name = val(root, 'name');
+        const step = (v, i) => (st.count > 1 && /\d+$/.test(v) ? v.replace(/\d+$/, m => String(+m + i)) : v);
+        for (let i = 0; i < st.count; i++) {
+            const ch = { id: uid(), type: k.type, strands: k.strands, flow: k.flow, cableId: c.id,
+                assigned: at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, j) => at.strand + i * k.strands + j).filter(x => x <= c.strands) : [],
+                name: st.count > 1 ? `${name || k.label} ${i + 1}` : (name || `${k.label} ${project.channels.length + 1}`),
+                aName: val(root, 'aName'), aPort: step(val(root, 'aPort'), i), bName: val(root, 'bName'), bPort: step(val(root, 'bPort'), i) };
+            if (k.ab) { ch.aSide = st.aIsA ? 'A' : 'B'; ch.bSide = st.aIsA ? 'B' : 'A'; }
+            project.channels.push(ch);
+            recompute();
+        }
+        changed();
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+}
+
+function channelForm(ch, at, full) {
+    if (!ch && !full) return quickChannelForm(at);
     const isNew = !ch;
     const lastFiber = localGet('ofp.lastFiber', '');
     ch = ch || { type: 'sfp', strands: 2, flow: 'duplex',
