@@ -492,6 +492,22 @@ function setJoin(ch, le, id) {
     other[ok] = ch.id;
 }
 
+// A barreled line is one line: removing any leg removes every leg it runs
+// on through (and the runs they came from). Returns how many legs went.
+function removeChain(ch) {
+    const chain = new Set([ch]);
+    for (const x of chain) for (const k of ['aJoin', 'bJoin']) {
+        const o = x[k] && project.channels.find(v => v.id === x[k]);
+        if (o) chain.add(o);
+    }
+    const runIds = new Set([...chain].map(x => x.runId).filter(Boolean));
+    project.runs = (project.runs || []).filter(u => !runIds.has(u.id));
+    project.channels = project.channels.filter(v => !chain.has(v));
+    const gone = new Set([...chain].map(x => x.id));
+    project.channels.forEach(x => { if (gone.has(x.aJoin)) delete x.aJoin; if (gone.has(x.bJoin)) delete x.bJoin; });
+    return chain.size;
+}
+
 // "Add a barrel here", right on the sheet: each end of a channel, a barrel
 // (its out-side connector) and/or a coupling through to another channel there.
 function barrelRows(ch) {
@@ -1069,9 +1085,7 @@ function singleRunForm() {
             const b = open ? null : rackOf(toSel.value);
             const tp = root.querySelector('[name=toPort]');
             const ok = b ? freePorts(b).filter(x => pa && compatible(pa, x)) : [];
-            const want = pa ? farName(pa).toLowerCase() : '';
-            const best = ok.find(x => x.name.toLowerCase() === want) || ok[0];
-            tp.innerHTML = ok.map(x => opt(x.id, `${portLabel(x)} · ${dirShort(x)} · ${x.connector}`, best?.id)).join('');
+            tp.innerHTML = opt('', ok.length ? 'Pick a port…' : 'No free port', '') + ok.map(x => opt(x.id, `${portLabel(x)} · ${dirShort(x)} · ${x.connector}`, '')).join('');
             const hint = root.querySelector('#run-hint');
             if (!pa) hint.textContent = '';
             else if (b && !ok.length) hint.textContent = `${b.name} has no free ${takesText(pa)} port for it.`;
@@ -1358,7 +1372,7 @@ $('#sidebar').addEventListener('click', e => {
             project.racks.splice(project.racks.indexOf(r) + 1, 0, copy);
             return changed();
         }
-        if (d.delRun) { project.runs = project.runs.filter(u => u.id !== d.delRun); return changed(); }
+        if (d.delRun) { const ch = project.channels.find(x => x.runId === d.delRun); if (ch) removeChain(ch); else project.runs = project.runs.filter(u => u.id !== d.delRun); return changed(); }
         if (d.delBundle) {
             const ids = new Set(d.delBundle.split(','));
             if (ids.size > 1 && !confirm(`Remove these ${ids.size} runs?`)) return;
@@ -1389,7 +1403,7 @@ $('#sidebar').addEventListener('click', e => {
             project.cables.push({ ...structuredClone(c), id: uid(), name: `${c.name} copy`, bad: [] });
             return changed();
         }
-        if (d.delCh) { project.channels = project.channels.filter(x => x.id !== d.delCh); project.channels.forEach(x => { if (x.aJoin === d.delCh) delete x.aJoin; if (x.bJoin === d.delCh) delete x.bJoin; }); return changed(); }
+        if (d.delCh) { const ch = project.channels.find(x => x.id === d.delCh); if (ch) removeChain(ch); return changed(); }
         if (d.dupCh) {
             const x = project.channels.find(v => v.id === d.dupCh);
             const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : v);
@@ -1504,9 +1518,8 @@ function strandPicker(id, x, y, cableId) {
         if (ed) ed.onclick = () => { closePop(); channelForm(ch); };
         root.querySelector('[data-pop=remove]').onclick = () => {
             closePop();
-            if (run) project.runs = project.runs.filter(u => u !== run);
-            else project.channels = project.channels.filter(v => v !== ch);
-            toast(`${ch.name} removed.`);
+            const n = removeChain(ch);
+            toast(n > 1 ? `${ch.name} removed, with the ${n - 1} barreled leg${n > 2 ? 's' : ''} it runs on through.` : `${ch.name} removed.`);
             changed();
         };
         const g = root.querySelector('.pop-grid');

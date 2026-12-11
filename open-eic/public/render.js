@@ -50,7 +50,7 @@ function callout(n, title, caption) {
 function nameBox(row, end, side) {
     const ch = row.link;
     if (row.spare) return `<div class="box ${side} spare"><span>spare</span></div>`;
-    if (row.bar && row.bar[end].some(r => r.kind === 'join')) return `<div class="box ${side} barrel"><b>BARREL PANEL</b><span>${esc(row.bar[end][0].locName || '')}</span></div>`;
+    if (row.bar && row.bar[end].some(r => r.kind === 'join')) return `<div class="box ${side} barrel"><b>${esc(ch.name || 'Barreled line')}</b><span>⊂⊃ barrel panel · ${esc(row.bar[end][0].locName || '')}</span></div>`;
     const name = (end === 'a' ? ch.aName : ch.bName) || '';
     return `<div class="box ${side}" data-box="${esc(ch.id)}" data-end="${end}" title="Click to change this device"><b>${esc(name || ch.name || '—')}</b></div>`;
 }
@@ -67,6 +67,7 @@ function strandBox(link, asg, cable, end, far) {
         `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}${endPatched(link, end) ? '<b class="ok" title="Patched at this end">✓</b>' : ''}</div>`).join('')}</div>`;
 }
 
+const L_cable = (project, id) => (project.cables || []).find(c => c.id === id);
 const barsAt = (result, id, le, L) => (result.barrels ? result.barrels.at(id, le) : []).map(r => Object.assign(r, { locName: (L.loc[r.loc] || {}).name || '' }));
 
 // What a barreled end says in the converter column: "→ TAC24 Red 7, 8 →
@@ -79,9 +80,12 @@ function barrelText(project, result, row, end) {
         const mine = r.ends[0][0] === link.id && r.ends[0][1] === end;
         const other = mine ? r.cable2 : r.cable;
         const strands = rows.map(x => (mine ? x.strand2 : x.strand)).join(', ');
+        // "Barrel from SR": where the line comes from beyond the barrel
         const far = throughEnd(project, result, link, end);
-        const dev = [far.le === 'a' ? far.ch.aName : far.ch.bName, far.le === 'a' ? far.ch.aPort : far.ch.bPort].filter(Boolean).join(' ');
-        return `⊂⊃ → ${other.name || cableTitle(other)} ${strands}${dev ? ` → ${dev}` : ''}`;
+        const farAsg = result.assignments[far.ch.id], farCab = farAsg && L_cable(project, farAsg.cableId);
+        const farLoc = farCab ? ((farAsg.reversed ? far.le === 'b' : far.le === 'a') ? farCab.fromLoc : farCab.toLoc) : '';
+        const where = ((project.locations || []).find(l => l.id === farLoc) || {}).name || (other.name || cableTitle(other));
+        return `⊂⊃ Barrel from ${where}`;
     }
     const conv = end === 'a' ? link.aConv : link.bConv;
     return `⊂⊃ ${barrelNames(rows)} ${r.type} barrel${conv ? ` → ${String(r.out).replace(/ duplex$/, '')}→${String(conv).replace(/ duplex$/, '')} jumper` : ''}`;
@@ -105,7 +109,7 @@ function sections(project, result, opts = {}) {
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
         const bar = { a: barsAt(result, link.id, 'a', L), b: barsAt(result, link.id, 'b', L) };
-        const nameAt = end => (bar[end].some(r => r.kind === 'join') ? `#barrel` : '')
+        const nameAt = end => (bar[end].some(r => r.kind === 'join') ? `#barrel|${link.name || link.id}` : '')
             || ((end === 'a' ? link.aName : link.bName) || '').trim().toLowerCase() || `#${link.id}`;
         pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId, bar });
     }
@@ -248,7 +252,7 @@ export function renderDiagram(project, result, opts = {}) {
                 return;
             }
             const joined = end => row.bar && row.bar[end].some(x => x.kind === 'join');
-            const port = end => (joined(end) ? esc(barrelNames(row.bar[end])) : esc((end === 'a' ? link.aPort : link.bPort) || link.name || ''))
+            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || ''))
                 + (patchSignal(link, end) ? ` <b class="sig">${esc(patchSignal(link, end))}</b>` : '');
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             const conv = (end, col) => {
@@ -462,11 +466,11 @@ export function drawFans(root) {
         const tall = dg.offsetHeight;
         const k = Math.min(1, room / natural, roomH > 0 ? roomH / tall : 1);
         if (k >= 0.995) { dg.style.width = ''; continue; }
-        dg.style.width = `${natural / unit}cqw`;
+        // shrunk, it still reaches both edges of the sheet: the cable column
+        // takes up the slack, so the room under it is left for notes
+        dg.style.width = `${room / k / unit}cqw`;
         dg.style.transform = `scale(${k})`;
         dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
-        // shrunk to fit the height, it sits in the middle of the sheet
-        if (room - natural * k > 2) dg.style.marginLeft = `${(room - natural * k) / 2 / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
