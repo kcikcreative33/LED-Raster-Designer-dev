@@ -13,7 +13,7 @@
 }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; }
-body { background:var(--ps-panel-2); color:var(--ps-text); font:12px/1.35 var(--font-ps); }
+body { overflow:hidden; background:var(--ps-panel-2); color:var(--ps-text); font:12px/1.35 var(--font-ps); }
 button, input, select, textarea { font:inherit; color:inherit; }
 
 /* ---- menu bar ---- */
@@ -109,9 +109,9 @@ label.f { display:flex; flex-direction:column; gap:3px; }
 label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:10.5px; letter-spacing:.04em; }
 
 /* ---- layout ---- */
-#app { display:grid; grid-template-columns:360px 1fr; height:calc(100vh - 38px); }
-#sidebar { background:var(--ps-panel); border-right:1px solid var(--ps-dark); overflow-y:auto; }
-#main { display:flex; flex-direction:column; min-width:0; background:var(--ps-canvas); }
+#app { display:grid; grid-template-columns:360px 1fr; grid-template-rows:minmax(0,1fr); height:calc(100vh - 38px); overflow:hidden; }
+#sidebar { background:var(--ps-panel); border-right:1px solid var(--ps-dark); overflow-y:auto; min-height:0; }
+#main { display:flex; flex-direction:column; min-width:0; background:var(--ps-canvas); min-height:0; overflow:hidden; }
 
 /* ---- panels ---- */
 .panel { border-bottom:1px solid var(--ps-dark); }
@@ -157,7 +157,7 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .tab .badge { background:var(--bad); color:#fff; border-radius:8px; padding:0 6px; margin-left:5px; font-size:10px; }
 #tabs .spacer { flex:1; }
 #tabs .btn { margin-bottom:5px; }
-#view { flex:1; overflow:auto; padding:18px; }
+#view { flex:1; min-height:0; overflow:auto; padding:18px; }
 
 /* ---- paper sheets: landscape, the binder's look ---- */
 .sheet { --ink:#111; position:relative; display:flex; flex-direction:column; background:#fff; color:var(--ink);
@@ -315,9 +315,9 @@ label.f.check { display:flex; flex-direction:row; align-items:center; gap:6px; }
 
 @media print {
   @page { size: letter landscape; margin: 0; }
-  body { background:#fff; }
+  body { background:#fff; overflow:visible; }
   #menu-bar, #sidebar, #tabs, #toast, #modal-back, .noprint, .sheet.loose { display:none !important; }
-  #app { display:block; height:auto; }
+  #app { display:block; height:auto; overflow:visible; }
   #main, #view { overflow:visible; padding:0; background:#fff; }
   .sheet { box-shadow:none; max-width:none; width:11in; height:8.5in; overflow:hidden; aspect-ratio:auto; margin:0; page-break-after:always; break-after:page; break-inside:avoid; }
 }
