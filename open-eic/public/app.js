@@ -2,7 +2,7 @@
 import {
     applyPatch, endPatched,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
-    autoAssign, migrateToChannels, connectorAt, converterText, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
+    autoAssign, migrateToChannels, connectorAt, converterText, endLocation, barrelNames, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import { mountPatch } from './patchui.js';
@@ -259,8 +259,22 @@ function chCard(ch) {
       <div class="sub">${esc(t.label)}${ends[0] || ends[1] ? ` · ${esc(ends[0] || '—')} → ${esc(ends[1] || '—')}` : ''}</div>
       <div>${where}</div>
       ${c && (ch.aConv || ch.bConv) ? `<div class="sub">Converter: ${esc([converterText(ch, c, 'a') && `${locName(c.fromLoc)} ${converterText(ch, c, 'a')}`, converterText(ch, c, 'b') && `${locName(c.toLoc)} ${converterText(ch, c, 'b')}`].filter(Boolean).join(' · '))}</div>` : ''}
+      ${barrelLine(ch)}
       ${pr ? `<div class="msg ${pr.level === 'warn' ? 'warn' : 'err'}">${esc(pr.msg)}</div>` : ''}
     </div>`;
+}
+
+function barrelLine(ch) {
+    if (!result.barrels || !result.assignments[ch.id]) return '';
+    const parts = ['a', 'b'].map(le => {
+        const rows = result.barrels.at(ch.id, le);
+        if (!rows.length) return '';
+        const r = rows[0], where = locName(r.loc);
+        const mine = r.ends[0][0] === ch.id && r.ends[0][1] === le;
+        const other = r.kind === 'join' ? (mine ? r.other : r.ch) : null;
+        return `${where} ${barrelNames(rows)}${other ? ` → ${other.name || 'channel'}` : ` · ${r.type}`}`;
+    }).filter(Boolean);
+    return parts.length ? `<div class="sub" style="color:#f2c14e">Barrel: ${esc(parts.join(' · '))}</div>` : '';
 }
 
 // ---- main view -------------------------------------------------------------
@@ -272,8 +286,11 @@ function renderView() {
     issuesTab.innerHTML = `Issues${result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : ''}`;
     const v = $('#view');
     if (tab === 'diagram') {
-        v.innerHTML = (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it to another strand or fiber, a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
-            + renderDiagram(project, result);
+        const onlyConn = localGet('ofp.onlyConnected', '1') === '1';
+        v.innerHTML = `<label class="dg-opts noprint"><span><input type="checkbox" id="only-conn"${onlyConn ? ' checked' : ''}> Show only connected</span><span style="color:#909090">Off: every strand of every fiber shows, and a free one can be clicked to add a channel there.</span></label>`
+            + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it to another strand or fiber, a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
+            + renderDiagram(project, result, { all: !onlyConn });
+        $('#only-conn').onchange = e => { localSet('ofp.onlyConnected', e.target.checked ? '1' : '0'); renderView(); };
         requestAnimationFrame(() => drawFans(v));
     }
     else if (tab === 'map') v.innerHTML = renderStrandMap(project, result, { editable: true });
@@ -443,14 +460,46 @@ function cableForm(c, preset) {
     }, wire);
 }
 
+// Barrels on a channel end: the connector on the barrel's out side (the
+// fiber side is the fiber's own), or a coupling through to another channel.
+function barrelOpts(v) {
+    return opt('', 'None', v || '') + CONNECTORS.map(x => opt(x, `Barrel, out side ${x}`, v || '')).join('');
+}
+function joinOpts(ch, v) {
+    const others = project.channels.filter(x => x !== ch);
+    return opt('', 'None: ends here', v || '') + others.map(x => {
+        const c = project.cables.find(k => k.id === x.cableId);
+        return opt(x.id, `${x.name || 'Channel'} · on ${c ? c.name || cableTitle(c) : '?'}${c ? ` (${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)})` : ''}`, v || '');
+    }).join('');
+}
+// Couple one channel end to another channel, both ways: the other channel
+// takes this one at its end at the same place. Clearing one clears both.
+function setJoin(ch, le, id) {
+    const k = le === 'a' ? 'aJoin' : 'bJoin';
+    const old = ch[k] && project.channels.find(x => x.id === ch[k]);
+    if (old) for (const e of ['aJoin', 'bJoin']) if (old[e] === ch.id) delete old[e];
+    if (!id) { delete ch[k]; return; }
+    ch[k] = id;
+    const other = project.channels.find(x => x.id === id);
+    if (!other) return;
+    for (const e of ['aJoin', 'bJoin']) if (other[e] && other[e] !== ch.id) { /* keep its other end */ }
+    const r = autoAssign(project);
+    const here = endLocation(project, r, ch, le);
+    const end = ['a', 'b'].find(e => endLocation(project, r, other, e) === here) || 'a';
+    const ok = end === 'a' ? 'aJoin' : 'bJoin';
+    const prev = other[ok] && project.channels.find(x => x.id === other[ok]);
+    if (prev && prev !== ch) for (const e of ['aJoin', 'bJoin']) if (prev[e] === other.id) delete prev[e];
+    other[ok] = ch.id;
+}
+
 // A channel: its type (which sets the strand count and how they run), the
 // fiber it rides, and what it plugs into at each end of that fiber. Its
 // strands are the first free ones on the fiber, picked when it is saved.
-function channelForm(ch) {
+function channelForm(ch, at) {
     const isNew = !ch;
     const lastFiber = localGet('ofp.lastFiber', '');
     ch = ch || { type: 'sfp', strands: 2, flow: 'duplex',
-        cableId: project.cables.some(c => c.id === lastFiber) ? lastFiber : (project.cables[0] || {}).id || '' };
+        cableId: at ? at.cableId : project.cables.some(c => c.id === lastFiber) ? lastFiber : (project.cables[0] || {}).id || '' };
     const cableOpts = project.cables.map(c => opt(c.id, `${c.name || cableTitle(c)} · ${cableTitle(c)} · ${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, ch.cableId)).join('');
     const html = `
       <label class="f"><span>Type</span><select name="type">${CHANNEL_TYPES.map(t => opt(t.id, t.label, ch.type)).join('')}</select></label>
@@ -462,6 +511,10 @@ function channelForm(ch) {
       <label class="f"><span>Port</span><input type="text" name="bPort" value="${esc(ch.bPort || '')}" placeholder="e.g. OPT 1"></label>
       <label class="f"><span id="lbl-ca">Converter at end A</span><select name="aConv">${opt('', 'None: plugs straight into the fiber', ch.aConv || '')}${CONNECTORS.map(x => opt(x, `Convert to ${x}`, ch.aConv || '')).join('')}</select></label>
       <label class="f"><span id="lbl-cb">Converter at end B</span><select name="bConv">${opt('', 'None: plugs straight into the fiber', ch.bConv || '')}${CONNECTORS.map(x => opt(x, `Convert to ${x}`, ch.bConv || '')).join('')}</select></label>
+      <label class="f"><span id="lbl-ba">Barrel at end A</span><select name="aBarrel">${barrelOpts(ch.aBarrel)}</select></label>
+      <label class="f"><span id="lbl-bb">Barrel at end B</span><select name="bBarrel">${barrelOpts(ch.bBarrel)}</select></label>
+      <label class="f"><span id="lbl-ja">Barrel through to, at end A</span><select name="aJoin">${joinOpts(ch, ch.aJoin)}</select></label>
+      <label class="f"><span id="lbl-jb">Barrel through to, at end B</span><select name="bJoin">${joinOpts(ch, ch.bJoin)}</select></label>
       <label class="f"><span>Strands grouped</span><input type="number" name="strands" min="1" max="48" value="${ch.strands}"></label>
       <label class="f"><span>How they run</span><select name="flow">${Object.entries(FLOWS).map(([k, v]) => opt(k, v, ch.flow)).join('')}</select></label>
       ${isNew ? `<label class="f"><span>How many channels</span><input type="number" name="count" min="1" max="96" value="1"></label>
@@ -475,9 +528,13 @@ function channelForm(ch) {
             $('#lbl-b').textContent = `At ${c ? locName(c.toLoc) : 'end B'} · plugs into`;
             $('#lbl-ca').textContent = `Converter at ${c ? locName(c.fromLoc) : 'end A'}${c ? ` (fiber end: ${connectorAt(c, 'a') || '?'})` : ''}`;
             $('#lbl-cb').textContent = `Converter at ${c ? locName(c.toLoc) : 'end B'}${c ? ` (fiber end: ${connectorAt(c, 'b') || '?'})` : ''}`;
+            $('#lbl-ba').textContent = `Barrel at ${c ? locName(c.fromLoc) : 'end A'}`;
+            $('#lbl-bb').textContent = `Barrel at ${c ? locName(c.toLoc) : 'end B'}`;
+            $('#lbl-ja').textContent = `At ${c ? locName(c.fromLoc) : 'end A'}, barrel through to`;
+            $('#lbl-jb').textContent = `At ${c ? locName(c.toLoc) : 'end B'}, barrel through to`;
             if (!isNew || !c) { $('#ch-next').textContent = ''; return; }
             const n = parseInt(root.querySelector('[name=strands]').value, 10) || 1;
-            const trial = autoAssign({ ...project, channels: [...project.channels, { id: '__new', cableId: c.id, strands: n }] });
+            const trial = autoAssign({ ...project, channels: [...project.channels, { id: '__new', cableId: c.id, strands: n, assigned: at && at.cableId === c.id ? Array.from({ length: n }, (_, k) => at.strand + k) : [] }] });
             const a = trial.assignments.__new;
             $('#ch-next').textContent = a ? `It will go on ${c.name}: ${a.strands.map(s => strandName(s, c)).join(', ')}.` : `${c.name} has no ${n} good strand${n > 1 ? 's' : ''} left.`;
         };
@@ -497,20 +554,25 @@ function channelForm(ch) {
             name: val(root, 'name'), type: val(root, 'type'), cableId: val(root, 'cableId'), strands, flow: val(root, 'flow'),
             aName: val(root, 'aName'), aPort: val(root, 'aPort'), bName: val(root, 'bName'), bPort: val(root, 'bPort'),
             aConv: val(root, 'aConv'), bConv: val(root, 'bConv'),
+            aBarrel: val(root, 'aBarrel'), bBarrel: val(root, 'bBarrel'),
         };
+        const joins = { a: val(root, 'aJoin'), b: val(root, 'bJoin') };
         if (!base.cableId) { toast('Pick the fiber this channel runs on.'); return false; }
         localSet('ofp.lastFiber', base.cableId);
         if (!isNew) {
             if (ch.cableId !== base.cableId || ch.strands !== strands) ch.assigned = [];
-            Object.assign(ch, base); changed(); return;
+            Object.assign(ch, base); setJoin(ch, 'a', joins.a); setJoin(ch, 'b', joins.b); changed(); return;
         }
         const n = Math.max(1, parseInt(val(root, 'count'), 10) || 1);
         const step = (v, i) => (n > 1 && /\d+$/.test(v) ? v.replace(/\d+$/, m => String(+m + i)) : v);
         const t = channelTypeOf(base.type);
         for (let i = 0; i < n; i++) {
-            project.channels.push({ ...base, id: uid(), assigned: [],
+            const want = at && i === 0 && base.cableId === at.cableId ? Array.from({ length: strands }, (_, k) => at.strand + k) : [];
+            const made = {  ...base, id: uid(), assigned: want,
                 name: n > 1 ? `${base.name || t.short} ${i + 1}` : (base.name || `${t.short} ${project.channels.length + 1}`),
-                aPort: step(base.aPort, i), bPort: step(base.bPort, i) });
+                aPort: step(base.aPort, i), bPort: step(base.bPort, i) };
+            project.channels.push(made);
+            if (i === 0) { setJoin(made, 'a', joins.a); setJoin(made, 'b', joins.b); }
             recompute();
         }
         changed();
@@ -1155,11 +1217,12 @@ $('#sidebar').addEventListener('click', e => {
             project.cables.push({ ...structuredClone(c), id: uid(), name: `${c.name} copy`, bad: [] });
             return changed();
         }
-        if (d.delCh) { project.channels = project.channels.filter(x => x.id !== d.delCh); return changed(); }
+        if (d.delCh) { project.channels = project.channels.filter(x => x.id !== d.delCh); project.channels.forEach(x => { if (x.aJoin === d.delCh) delete x.aJoin; if (x.bJoin === d.delCh) delete x.bJoin; }); return changed(); }
         if (d.dupCh) {
             const x = project.channels.find(v => v.id === d.dupCh);
             const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : v);
             const copy = { ...x, id: uid(), assigned: [], name: /\d+$/.test(x.name) ? bump(x.name) : `${x.name} 2`, aPort: bump(x.aPort), bPort: bump(x.bPort) };
+            delete copy.aJoin; delete copy.bJoin;
             project.channels.splice(project.channels.indexOf(x) + 1, 0, copy);
             return changed();
         }
@@ -1366,6 +1429,12 @@ $('#view').addEventListener('click', e => {
     if (pill) return fiberMenu(pill.dataset.pill, e.clientX, e.clientY);
     const box = e.target.closest('[data-box]');
     if (box) return deviceBoxClick(box.dataset.box, box.dataset.end);
+    const spare = e.target.closest('[data-spare]');
+    if (spare) {
+        if (spare.classList.contains('bad')) return toast('That strand is marked bad. Unmark it on the strand map to use it.');
+        const [cid, st] = spare.dataset.spare.split(':');
+        return channelForm(null, { cableId: cid, strand: +st });
+    }
     const pick = e.target.closest('.dg [data-ch], tr[data-pick]');
     if (pick) return strandPicker(pick.dataset.ch || pick.dataset.pick, e.clientX, e.clientY);
     const row = e.target.closest('tr[data-cable]');

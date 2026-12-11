@@ -4,7 +4,7 @@
 // can patch each end at once.
 import {
     patchOrder, inputEnd, linkEndAtCableEnd, connectorAt, converterText, strandName, strandSwatch, strandRole,
-    channelTypeOf, cableTitle, lengthText, esc, endPatched, patchKey, FIBER_COLORS,
+    channelTypeOf, cableTitle, lengthText, esc, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
 } from './shared.js';
 
 // "Plug TAC 24 Red Fiber 7 (red) into CORE SWITCH SFP 1": the colour said
@@ -163,8 +163,32 @@ export function mountPatch(root, opts) {
                 ? `Fiber <b>${esc(String(s))}</b>${words ? ` (${esc(words)})` : ''} → <b>${esc(target(end).toUpperCase())}</b>${showRole ? ` ${esc(strandRole(ch, i, end))}` : ''}`
                 : `<div class="pu-step">${sw(s, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(s))}</b>${pill} into <span class="to">${esc(target(end))}</span>${role}</p></div>`;
         };
-        const steps = asg.strands.map((s, i) => plug(s, i, le)).join('');
-        const farSteps = asg.strands.map((s, i) => plug(s, i, fe, true)).join('<br>');
+        const pillOf = (s, cab) => {
+            const sv = strandSwatch(s, cab), words = strandColorWords(s, cab);
+            return words ? ` <span class="col" style="background:${sv.base};color:${inkOn(sv.base)}">${esc(words)}</span>` : '';
+        };
+        const bars = end => (R().barrels ? R().barrels.at(ch.id, end) : []);
+        const side = (r, end) => {
+            const mine = r.ends[0][0] === ch.id && r.ends[0][1] === end;
+            return mine ? { s: r.strand, c: r.cable, s2: r.strand2, c2: r.cable2 } : { s: r.strand2, c: r.cable2, s2: r.strand, c2: r.cable };
+        };
+        const barSteps = (end, short) => {
+            const rows = bars(end);
+            if (!rows.length) return '';
+            if (rows[0].kind === 'join') return rows.map(r => {
+                const x = side(r, end), n2 = x.c2.name || cableTitle(x.c2);
+                return short ? `Fiber <b>${esc(String(x.s))}</b> → barrel <b>${esc(r.n)}</b> → <b>${esc(n2)}</b> Fiber <b>${esc(String(x.s2))}</b>`
+                    : `<div class="pu-step">${sw(x.s, c)}<p>Barrel <b>${esc(cname)}</b> Fiber <b>${esc(String(x.s))}</b>${pillOf(x.s, c)} to <b>${esc(n2)}</b> Fiber <b>${esc(String(x.s2))}</b>${pillOf(x.s2, x.c2)} <em>${esc(r.n)}</em></p></div>`;
+            }).join(short ? '<br>' : '');
+            const conv = end === 'a' ? ch.aConv : ch.bConv, out = String(rows[0].out).replace(/ duplex$/, '');
+            const lines = rows.map(r => short ? `Fiber <b>${esc(String(r.strand))}</b> → barrel <b>${esc(r.n)}</b>`
+                : `<div class="pu-step">${sw(r.strand, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(r.strand))}</b>${pillOf(r.strand, c)} into barrel <b>${esc(r.n)}</b> <em>${esc(r.type)}</em></p></div>`);
+            const then = conv ? `the <b>${esc(out)} → ${esc(String(conv).replace(/ duplex$/, ''))} jumper</b> from ${rows.length > 1 ? 'the barrels' : 'the barrel'} into <span class="to">${esc(target(end))}</span>`
+                : `<span class="to">${esc(target(end))}</span> into ${rows.length > 1 ? 'the barrels' : 'the barrel'}`;
+            return lines.join(short ? '<br>' : '') + (short ? ` → <b>${esc(target(end).toUpperCase())}</b>` : `<div class="pu-step"><i style="background:#b07d00"></i><p>Then plug ${then}</p></div>`);
+        };
+        const steps = barSteps(le) || asg.strands.map((s, i) => plug(s, i, le)).join('');
+        const farSteps = barSteps(fe, true) || asg.strands.map((s, i) => plug(s, i, fe, true)).join('<br>');
         root.innerHTML = `<div class="pu">${nav(`PATCH MODE · ${esc(here.toUpperCase())}`,
                 '<button class="pu-crumb" data-pu="fibers">‹ Fibers</button><button class="pu-crumb" data-pu="ends">‹ Ends</button>')}
             <div class="pu-bar"><i style="width:${(done / n) * 100}%"></i></div>
@@ -199,9 +223,12 @@ export function mountPatch(root, opts) {
         if (k === 'skip') return go(at + 1);
         if (!ch) return draw();
         const le = linkEnd(ch, st.end);
-        if (k === 'unmark') { opts.save(ch.id, { [patchKey(le)]: false }); return draw(); }
+        // A barrel joins two fibers: patching it patches both channels' ends.
+        const partner = joinedEnd(P(), R(), ch, le);
+        const mark = v => { opts.save(ch.id, { [patchKey(le)]: v }); if (partner) opts.save(partner.ch.id, { [patchKey(partner.le)]: v }); };
+        if (k === 'unmark') { mark(false); return draw(); }
         if (k === 'done') {
-            if (!endPatched(ch, le)) { opts.save(ch.id, { [patchKey(le)]: true }); if (navigator.vibrate) navigator.vibrate(30); }
+            if (!endPatched(ch, le)) { mark(true); if (navigator.vibrate) navigator.vibrate(30); }
             else if (at >= chs.length - 1) { st.cable = ''; st.end = ''; st.ch = ''; return draw(); }
             if (at < chs.length - 1) st.ch = chs[at + 1].id;
             return draw();

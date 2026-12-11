@@ -98,6 +98,29 @@ Type the **input signal** (at the sending end) or **output destination** (at the
 
 **📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same fiber → end → patch flow on a phone. Phones may only check off patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
 
+## Barrels
+
+A barrel can go on either end of any channel (**Barrel at …** in the
+channel editor: pick the connector on its out side; ST on one side and LC
+on the other is a hybrid barrel). Add a **Converter** on the same end and
+it prints as the jumper from the barrel to the gear ("ST–ST barrel → ST→LC
+jumper"). **Barrel through to** couples the end to another channel at the
+same place, so a line runs on: FOH to the truck on one fiber, barreled
+there onto the fiber out to SR. Each strand meets the one that carries it
+on (TX into the strand that sends onward), and the line keeps its devices
+end to end. Every location's barrels sit on a barrel panel numbered B1,
+B2…; the fiber sheet shows **BARREL PANEL** at a coupled end, and each
+location with barrels gets a **Barrels** sheet listing them. Patch mode
+says it plainly: "Barrel **TAC 12 FOH** Fiber **3** (green) to
+**TAC24 Red** Fiber **1** (blue)", and patching a barrel checks off both
+fibers' ends.
+
+## Show only connected
+
+Untick **Show only connected** above the diagram and every strand of every
+fiber shows, free ones as spare rows (bad ones crossed out). Click a free
+strand to add a channel right there.
+
 ## Breakouts share a sheet
 
 Short fibers (12 strands or fewer) that fan out from one device to several places, like an H9 feeding CVTs at SL, Upstage and SR, are drawn together on one sheet: the device on the left, one bubble per fiber, each far device on the right. Longer fibers keep a sheet per pair of places.

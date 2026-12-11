@@ -337,6 +337,10 @@ table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330;
 
 /* a converter at the fiber end: dashed, like the binder's extension */
 .dg-cell.ext::before { border-top-style:dashed; }
+.dg-dev .box.barrel { border:2px dashed #b07d00; background:#fff6dc; }
+.dg-dev .box.barrel b { color:#5a3f00; }
+.conv.bar { border-color:#b07d00; background:#fff6dc; color:#5a3f00; font-weight:700; }
+table.map.barrels td, table.map.barrels th { text-align:left; }
 .conv { position:relative; z-index:1; background:#fff; border:1.5px dashed #333; border-radius:.4cqw; padding:.2cqw .6cqw; margin:0 .5cqw; font-size:1.05cqw; white-space:nowrap; }
 table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 
@@ -367,3 +371,16 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .pop-menu { display:flex; flex-direction:column; gap:4px; } .pop-menu .btn { text-align:left; }
 @media print { .pop { display:none !important; } .sheet .dg .hl .port, .sheet .dg .hl .strands, .sheet .dg .picked .port, .sheet .dg .picked .strands { background:none; outline:none; } }
 .draw-hint { color:var(--ps-dim); font-size:11.5px; margin:0 0 10px; text-align:center; }
+
+/* spare strands, when the diagram shows every strand */
+.dg-dev .box.spare { border:1.5px dashed #bbb; background:#fafafa; align-items:center; justify-content:center; }
+.dg-dev .box.spare span { color:#999; text-transform:uppercase; letter-spacing:.08em; }
+.dg-cell.sp .strands .st { color:#888; border-style:dashed; }
+.dg-cell.sp .add { color:#1a9a48; font-weight:700; font-size:1.05cqw; }
+.dg-cell.sp.bad .strands .st { color:#b82535; text-decoration:line-through; }
+.dg-cell.sp .badx { color:#b82535; text-decoration:none; }
+.sheet .dg [data-spare] { cursor:pointer; }
+.sheet .dg [data-spare]:not(.bad):hover .strands .st, .sheet .dg [data-spare]:not(.bad):hover .add { background:#e3f5e7; }
+.dg-opts { display:flex; gap:14px; align-items:center; font-size:12px; color:#cfcfcf; margin:0 0 8px; }
+.dg-opts input { vertical-align:-2px; }
+@media print { .dg-cell.sp .add { display:none; } }
