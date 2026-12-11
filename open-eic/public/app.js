@@ -522,23 +522,39 @@ const QUICK = [
     { id: 'camera', label: 'Camera SHED', type: 'camera', strands: 2, flow: 'straight', sub: () => 'A to A, B to B · 2 strands' },
 ];
 function quickChannelForm(at) {
-    if (!project.cables.length) return toast('Add a fiber cable first.');
-    const lastFiber = localGet('ofp.lastFiber', '');
+    if (project.locations.length < 2) return toast('Add two locations first.');
+    const atCable = at && project.cables.find(c => c.id === at.cableId);
     const st = {
         kind: localGet('ofp.quickKind', 'sdi-tx'),
-        cableId: at ? at.cableId : project.cables.some(c => c.id === lastFiber) ? lastFiber : project.cables[0].id,
-        aIsA: true, count: 1,
+        from: atCable ? atCable.fromLoc : project.locations[0].id,
+        to: atCable ? atCable.toLoc : project.locations[1].id,
+        via: [], aIsA: true, count: 1, adding: -1,
     };
-    const cab = () => project.cables.find(c => c.id === st.cableId);
-    const ends = () => { const c = cab(); return [locName(c.fromLoc), locName(c.toLoc)]; };
     const kind = () => QUICK.find(k => k.id === st.kind) || QUICK[0];
+    const stops = () => [st.from, ...st.via, st.to];
+    const between = (p, q) => project.cables.filter(c => (c.fromLoc === p && c.toLoc === q) || (c.fromLoc === q && c.toLoc === p));
+    // The fiber each leg rides: the one clicked on, else the first between
+    // the two places with room, else a new TAC 24 is added for it.
+    const plan = (proj, n) => {
+        const legs = [], s = stops();
+        for (let k = 0; k + 1 < s.length; k++) {
+            const [p, q] = [s[k], s[k + 1]];
+            const list = between(p, q);
+            const room = c => { const used = Object.keys((autoAssign(proj).usage || {})[c.id] || {}).length + (c.bad || []).length; return c.strands - used >= n * kind().strands; };
+            const c = (atCable && list.includes(atCable) && atCable) || list.find(room) || list[0] || null;
+            legs.push({ p, q, c });
+        }
+        return legs;
+    };
+    const locBtns = (which, sel, skip = []) => project.locations.filter(l => !skip.includes(l.id)).map(l =>
+        `<button type="button" class="qk-btn loc${l.id === sel ? ' on' : ''}" data-${which}="${esc(l.id)}"><b>${esc(l.name)}</b></button>`).join('');
     const html = `<div class="full qk">
-        ${at ? '' : `<div class="qk-h">Fiber</div><div class="qk-row" id="qk-fibers"></div>`}
         <div class="qk-h">What is it?</div><div class="qk-row qk-kinds" id="qk-kinds"></div>
+        <div class="qk-route" id="qk-route"></div>
         <div class="qk-row" id="qk-ab"></div>
         <div class="qk-ends">
-          <div><div class="qk-h" id="qk-la"></div><input type="text" name="aName" placeholder="Device"><input type="text" name="aPort" placeholder="Port"></div>
-          <div><div class="qk-h" id="qk-lb"></div><input type="text" name="bName" placeholder="Device"><input type="text" name="bPort" placeholder="Port"></div>
+          <div><div class="qk-h" id="qk-la"></div><input type="text" name="aName" placeholder="Device (blank: the place)"><input type="text" name="aPort" placeholder="Port (blank: next free)"></div>
+          <div><div class="qk-h" id="qk-lb"></div><input type="text" name="bName" placeholder="Device (blank: the place)"><input type="text" name="bPort" placeholder="Port (blank: next free)"></div>
         </div>
         <div class="qk-ends">
           <div><div class="qk-h">Name (optional)</div><input type="text" name="name" placeholder="e.g. Cam 1, Program return"></div>
@@ -548,44 +564,89 @@ function quickChannelForm(at) {
         <button type="button" class="btn btn-sm" id="qk-more">More options…</button>
       </div>`;
     const draw = root => {
-        const c = cab(), [ea, eb] = ends(), k = kind();
-        const fib = root.querySelector('#qk-fibers');
-        if (fib) fib.innerHTML = project.cables.map(x => `<button type="button" class="qk-btn${x.id === st.cableId ? ' on' : ''}" data-fiber="${esc(x.id)}"><b>${esc(x.name || cableTitle(x))}</b><span>${esc(locName(x.fromLoc))} ⇄ ${esc(locName(x.toLoc))}</span></button>`).join('');
-        root.querySelector('#qk-kinds').innerHTML = QUICK.map(q => `<button type="button" class="qk-btn big${q.id === st.kind ? ' on' : ''}" data-kind="${q.id}"><b>${esc(q.label)}</b><span>${esc(q.sub([ea, eb]))}</span></button>`).join('');
-        root.querySelector('#qk-ab').innerHTML = k.ab ? `<button type="button" class="qk-btn${st.aIsA ? ' on' : ''}" data-ab="1"><b>A at ${esc(ea)}</b><span>B at ${esc(eb)}</span></button><button type="button" class="qk-btn${!st.aIsA ? ' on' : ''}" data-ab="0"><b>B at ${esc(ea)}</b><span>A at ${esc(eb)}</span></button>` : '';
-        root.querySelector('#qk-la').textContent = `At ${ea}`;
-        root.querySelector('#qk-lb').textContent = `At ${eb}`;
+        const k = kind(), F = locName(st.from), T = locName(st.to);
+        root.querySelector('#qk-kinds').innerHTML = QUICK.map(q => `<button type="button" class="qk-btn big${q.id === st.kind ? ' on' : ''}" data-kind="${q.id}"><b>${esc(q.label)}</b><span>${esc(q.sub([F, T]))}</span></button>`).join('');
+        const vias = st.via.map((v, i) => `<div class="qk-via"><span class="qk-bar">⊂⊃</span><b>${esc(locName(v))}</b><button type="button" class="qk-x" data-unvia="${i}" title="Remove this barrel">✕</button></div>`).join('');
+        root.querySelector('#qk-route').innerHTML = `
+            <div class="qk-side"><div class="qk-h">From</div><div class="qk-row">${locBtns('from', st.from, [st.to])}</div></div>
+            <div class="qk-mid"><div class="qk-h">Via</div>${vias}
+              ${st.adding >= 0 ? `<div class="qk-row qk-pick">${locBtns('via', '', stops())}</div>` : ''}
+              <button type="button" class="qk-btn plus" data-addvia="1" title="Add a via point: a barrel at another location"><b>+</b><span>via / barrel</span></button></div>
+            <div class="qk-side"><div class="qk-h">To</div><div class="qk-row">${locBtns('to', st.to, [st.from])}</div></div>`;
+        root.querySelector('#qk-ab').innerHTML = k.ab ? `<button type="button" class="qk-btn${st.aIsA ? ' on' : ''}" data-ab="1"><b>A at ${esc(F)}</b><span>B at ${esc(T)}</span></button><button type="button" class="qk-btn${!st.aIsA ? ' on' : ''}" data-ab="0"><b>B at ${esc(F)}</b><span>A at ${esc(T)}</span></button>` : '';
+        root.querySelector('#qk-la').textContent = `At ${F}`;
+        root.querySelector('#qk-lb').textContent = `At ${T}`;
         root.querySelector('#qk-n').textContent = st.count;
-        const want = at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, i) => at.strand + i) : [];
-        const trial = autoAssign({ ...project, channels: [...project.channels, { id: '__new', cableId: c.id, strands: k.strands, assigned: want }] }).assignments.__new;
-        root.querySelector('#qk-next').textContent = trial ? `It goes on ${c.name || cableTitle(c)}: ${trial.strands.map(x => strandName(x, c)).join(', ')}${st.count > 1 ? `, and on from there for all ${st.count}` : ''}.` : `${c.name} has no ${k.strands} good strand${k.strands > 1 ? 's' : ''} left.`;
+        const legs = plan(project, st.count);
+        root.querySelector('#qk-next').textContent = legs.map(l => `${locName(l.p)} → ${locName(l.q)}: ${l.c ? l.c.name || cableTitle(l.c) : 'a new TAC 24 is added'}`).join('  ⊂⊃  ')
+            + (st.count > 1 ? ` · ${st.count} of them` : '');
     };
     const wire = root => {
         draw(root);
         root.addEventListener('click', e => {
             const b = e.target.closest('button'); if (!b) return;
-            if (b.dataset.fiber) { st.cableId = b.dataset.fiber; at = null; }
-            else if (b.dataset.kind) { st.kind = b.dataset.kind; localSet('ofp.quickKind', st.kind); }
-            else if (b.dataset.ab) st.aIsA = b.dataset.ab === '1';
-            else if (b.dataset.n) st.count = Math.max(1, Math.min(48, st.count + +b.dataset.n));
+            const d = b.dataset;
+            if (d.kind) { st.kind = d.kind; localSet('ofp.quickKind', st.kind); }
+            else if (d.from) { st.from = d.from; st.via = st.via.filter(v => v !== d.from); }
+            else if (d.to) { st.to = d.to; st.via = st.via.filter(v => v !== d.to); }
+            else if (d.addvia) st.adding = st.adding >= 0 ? -1 : st.via.length;
+            else if (d.via) { st.via.push(d.via); st.adding = -1; }
+            else if (d.unvia) st.via.splice(+d.unvia, 1);
+            else if (d.ab) st.aIsA = d.ab === '1';
+            else if (d.n) st.count = Math.max(1, Math.min(48, st.count + +d.n));
             else if (b.id === 'qk-more') { closeModal(); return channelForm(null, at, true); }
             else return;
             draw(root);
         });
     };
     openModal('New channel', html, root => {
-        const k = kind(), c = cab();
-        localSet('ofp.lastFiber', c.id);
+        const k = kind();
+        if (st.from === st.to) { toast('Pick two different places.'); return false; }
         const name = val(root, 'name');
+        // Blank boxes fill themselves: the device is the place ("TRUCK"), the
+        // port the next free one of its kind there ("RX 3").
+        const sideF0 = st.aIsA ? 'A' : 'B', sideT0 = st.aIsA ? 'B' : 'A';
+        const prefix = { 'sdi-tx': ['TX', 'RX'], 'sdi-rx': ['RX', 'TX'], net: [`NET ${sideF0}`, `NET ${sideT0}`], audio: [`AUDIO ${sideF0}`, `AUDIO ${sideT0}`], camera: ['HUT', 'HUT'] }[k.id];
+        const nextPort = (loc, devName, pre) => {
+            let n = 0;
+            const r = autoAssign(project);
+            for (const x of project.channels) for (const e of ['a', 'b']) {
+                if (endLocation(project, r, x, e) !== loc || String(x[e + 'Name'] || '').toLowerCase() !== devName.toLowerCase()) continue;
+                const m = String(x[e + 'Port'] || '').match(new RegExp(`^${pre}\\s*(\\d+)$`, 'i'));
+                if (m) n = Math.max(n, +m[1]);
+            }
+            return `${pre} ${n + 1}`;
+        };
+        const fromDev = val(root, 'aName') || locName(st.from).toUpperCase(), toDev = val(root, 'bName') || locName(st.to).toUpperCase();
+        const dev = { from: [fromDev, val(root, 'aPort') || (prefix && nextPort(st.from, fromDev, prefix[0]))],
+            to: [toDev, val(root, 'bPort') || (prefix && nextPort(st.to, toDev, prefix[1]))] };
         const step = (v, i) => (st.count > 1 && /\d+$/.test(v) ? v.replace(/\d+$/, m => String(+m + i)) : v);
+        const legs = plan(project, st.count);
+        for (const l of legs) if (!l.c) {
+            l.c = { id: uid(), name: `${locName(l.p)} ⇄ ${locName(l.q)}`, kind: 'tac', strands: 24, mode: 'SM', grade: 'OS2', unit: 'ft', length: '',
+                connA: 'ST', connB: '', fromLoc: l.p, toLoc: l.q, labels: 'colors', subunits: false, bad: [] };
+            project.cables.push(l.c);
+        }
+        const sideF = st.aIsA ? 'A' : 'B', sideT = st.aIsA ? 'B' : 'A';
         for (let i = 0; i < st.count; i++) {
-            const ch = { id: uid(), type: k.type, strands: k.strands, flow: k.flow, cableId: c.id,
-                assigned: at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, j) => at.strand + i * k.strands + j).filter(x => x <= c.strands) : [],
-                name: st.count > 1 ? `${name || k.label} ${i + 1}` : (name || `${k.label} ${project.channels.length + 1}`),
-                aName: val(root, 'aName'), aPort: step(val(root, 'aPort'), i), bName: val(root, 'bName'), bPort: step(val(root, 'bPort'), i) };
-            if (k.ab) { ch.aSide = st.aIsA ? 'A' : 'B'; ch.bSide = st.aIsA ? 'B' : 'A'; }
-            project.channels.push(ch);
-            recompute();
+            const made = legs.map((l, li) => {
+                const c = l.c, eP = c.fromLoc === l.p ? 'a' : 'b', eQ = eP === 'a' ? 'b' : 'a';
+                const ch = { id: uid(), type: k.type, strands: k.strands, cableId: c.id,
+                    flow: k.flow === 'a2b' ? (eP === 'a' ? 'a2b' : 'b2a') : k.flow === 'b2a' ? (eP === 'a' ? 'b2a' : 'a2b') : k.flow,
+                    assigned: at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, j) => at.strand + i * k.strands + j).filter(x => x <= c.strands) : [],
+                    name: st.count > 1 ? `${name || k.label} ${i + 1}` : (name || `${k.label} ${project.channels.length + 1}`) };
+                if (li === 0) { ch[eP + 'Name'] = dev.from[0]; ch[eP + 'Port'] = step(dev.from[1], i); }
+                if (li === legs.length - 1) { ch[eQ + 'Name'] = dev.to[0]; ch[eQ + 'Port'] = step(dev.to[1], i); }
+                if (k.ab) { ch[eP + 'Side'] = sideF; ch[eQ + 'Side'] = sideT; }
+                project.channels.push(ch);
+                recompute();
+                return { ch, eP, eQ };
+            });
+            // couple each leg to the next with a barrel at the via point
+            for (let li = 0; li + 1 < made.length; li++) {
+                made[li].ch[made[li].eQ + 'Join'] = made[li + 1].ch.id;
+                made[li + 1].ch[made[li + 1].eP + 'Join'] = made[li].ch.id;
+            }
         }
         changed();
     }, wire);
