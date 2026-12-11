@@ -273,8 +273,8 @@ export function renderDiagram(project, result, opts = {}) {
                 <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:8;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
         });
         const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
-              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
-              <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
+              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
+              <div class="dg-h">At ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
             </div>
             `;
@@ -390,7 +390,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
             }
             const part = chunks > 1 ? ` · STRANDS ${lo}–${hi}` : '';
             pages.push({ blocks: [{ rows: rowCount + 2, html: `<h3 class="map-h">${up(cableHeading(c))}${part}</h3>
-                <table class="map"><tr><th>At the ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At the ${up(bn)}</th></tr>${rows}</table>` }] });
+                <table class="map"><tr><th>At ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At ${up(bn)}</th></tr>${rows}</table>` }] });
         }
     }
 
