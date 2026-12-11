@@ -272,7 +272,7 @@ export function renderDiagram(project, result, opts = {}) {
                 ${conv(rightEnd, 7)}
                 <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:8;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
         });
-        const body = `<div class="dg">
+        const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
               <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
               <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
@@ -463,7 +463,7 @@ export function drawFans(root) {
             .reduce((n, x) => n + x.offsetHeight + parseFloat(getComputedStyle(x).marginTop), 0);
         const roomH = sheet.clientWidth * 8.5 / 11 - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
             - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below
-            - sheet.clientWidth * 8.5 / 11 * 0.2; // the bottom fifth of the page is kept for notes
+            - sheet.clientWidth * 8.5 / 11 * 0.08; // a strip at the bottom is kept for notes
         dg.style.width = 'max-content';
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);

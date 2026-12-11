@@ -434,3 +434,11 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .sig-in:focus { outline:2px solid #1a9a48; background:#fff; }
 .sig-in.has { border-bottom-color:transparent; }
 @media print { .sig-in { border:none; } .sig-in::placeholder { color:transparent; } }
+
+/* a full fiber: rows packed tight so the sheet can draw them big */
+.dg.dense .dg-cell, .dg.dense .dg-dev { padding:.06cqw 0; }
+.dg.dense .strands { padding:.05cqw .5cqw; border-radius:.35cqw; }
+.dg.dense .st { line-height:1.2; }
+.dg.dense .port { padding:.05cqw .6cqw; }
+.dg.dense .dg-dev .box { padding:.3cqw 1cqw; }
+.dg.dense .dg-h { margin-bottom:.3cqw; padding-bottom:.3cqw; }
