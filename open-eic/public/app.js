@@ -1,6 +1,6 @@
 // Open EIC - the editor.
 import {
-    applyPatch, endPatched,
+    applyPatch, endPatched, inputEnd,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, converterText, endLocation, barrelNames, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
@@ -1611,7 +1611,19 @@ $('#view').addEventListener('mouseover', e => {
     if (id) $$(`#view .dg [data-ch="${CSS.escape(id)}"]`).forEach(x => x.classList.add('hl'));
 });
 
+// Source / destination typed straight on the sheet.
+$('#view').addEventListener('change', e => {
+    const inp = e.target.closest && e.target.closest('input[data-sig]');
+    if (!inp) return;
+    const [id, end] = inp.dataset.sig.split('|');
+    const ch = project.channels.find(x => x.id === id);
+    if (!ch) return;
+    applyPatch(ch, { [end === inputEnd(ch) ? 'patchIn' : 'patchOut']: inp.value });
+    changed();
+});
+$('#view').addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input[data-sig]') && e.key === 'Enter') e.target.blur(); });
 $('#view').addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('input[data-sig]')) return;
     const pill = e.target.closest('[data-pill]');
     if (pill) return fiberMenu(pill.dataset.pill, e.clientX, e.clientY);
     const box = e.target.closest('[data-box]');

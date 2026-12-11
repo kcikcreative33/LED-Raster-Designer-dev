@@ -5,7 +5,7 @@
 import { flowOf,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
     connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc, converterText, patchSignal, endPatched,
-    barrelNames, throughEnd,
+    barrelNames, throughEnd, inputEnd,
 } from './shared.js';
 
 export function lookup(project) {
@@ -252,8 +252,12 @@ export function renderDiagram(project, result, opts = {}) {
                 return;
             }
             const joined = end => row.bar && row.bar[end].some(x => x.kind === 'join');
-            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || ''))
-                + (patchSignal(link, end) ? ` <b class="sig">${esc(patchSignal(link, end))}</b>` : '');
+            // what feeds it or where it goes, typed right here (patch mode fills the same)
+            const sigIn = end => {
+                const v = patchSignal(link, end), src = end === inputEnd(link);
+                return `<input class="sig-in${v ? ' has' : ''}" data-sig="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="${src ? '+ source' : '+ destination'}" title="${src ? 'Source: what feeds it here' : 'Destination: where it goes here'}" size="${Math.max(8, v.length + 1)}">`;
+            };
+            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || '') + ' ' + sigIn(end));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             const conv = (end, col) => {
                 const b = barrelText(project, result, row, end);
@@ -273,10 +277,9 @@ export function renderDiagram(project, result, opts = {}) {
               <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
             </div>
-            ${callout(n, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, sec.breakout
-                ? `Short fibers fanning out from one device, one bubble per fiber. One row per channel.`
-                : 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends; a camera HUT runs straight, A to A and B to B.')}`;
-        html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
+            `;
+        
+        html += sheet(project, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
     }
 
     html += renderBarrels(project, result, n);
@@ -459,7 +462,8 @@ export function drawFans(root) {
         const below = [...main.children].filter(x => x !== dg && x.classList.contains('callout'))
             .reduce((n, x) => n + x.offsetHeight + parseFloat(getComputedStyle(x).marginTop), 0);
         const roomH = sheet.clientWidth * 8.5 / 11 - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
-            - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below;
+            - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below
+            - sheet.clientWidth * 8.5 / 11 * 0.2; // the bottom fifth of the page is kept for notes
         dg.style.width = 'max-content';
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);
@@ -529,10 +533,9 @@ export function renderBarrels(project, result, n0 = 0) {
             }
             return `<tr><td><b>${esc(r.n)}</b></td><td>${cname(r.cable)} ${st(r.strand, r.cable)}</td><td>${esc(r.type)}</td><td>${out}</td><td>${line}</td></tr>`;
         }).join('');
-        const tbl = `<h2 class="sheet-h">BARREL PANEL · AT THE ${up(loc.name)}</h2>
-            <table class="map barrels"><tr><th>Barrel</th><th>Fiber in</th><th>Barrel</th><th>Out to</th><th>Line, end to end</th></tr>${body}</table>
-            ${callout(n, `Barrels · ${loc.name}`, 'One row per barrel. A hybrid barrel joins two connector types; a jumper runs from the barrel to the gear.')}`;
-        html += sheet(project, 'Barrels', `${project.sheetPrefix || ''}${n}`, tbl);
+        const tbl = `<table class="map barrels"><tr><th>Barrel</th><th>Fiber in</th><th>Barrel</th><th>Out to</th><th>Line, end to end</th></tr>${body}</table>
+`;
+        html += sheet(project, `Barrel panel · ${loc.name}`, `${project.sheetPrefix || ''}${n}`, tbl);
     }
     return html;
 }

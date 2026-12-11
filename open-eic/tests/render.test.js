@@ -25,7 +25,7 @@ function ledShow(extra) {
     const r = autoAssign(p);
     return renderDiagram(p, r);
 }
-const sheets = html => (html.match(/class="callout"/g) || []).length;
+const sheets = html => (html.match(/<section class="sheet">/g) || []).length;
 
 test('short breakouts from one H9 to three CVTs share one sheet', () => {
     const html = ledShow();

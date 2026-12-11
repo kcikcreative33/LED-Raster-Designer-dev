@@ -427,3 +427,10 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .qk-side { min-width:0; }
 .qk-mid { padding:0 22px; border-left:2px dashed rgba(242,193,78,.35); border-right:2px dashed rgba(242,193,78,.35); }
 .qk-mid .qk-h { text-align:center; }
+
+/* source / destination typed on the sheet */
+.sig-in { font:inherit; font-size:1em; font-weight:700; color:#0b5d2a; border:none; border-bottom:1px dashed #9ac7a8; background:transparent; padding:0 .2em; margin-left:.4em; min-width:6em; }
+.sig-in::placeholder { color:#7fb08f; font-weight:600; }
+.sig-in:focus { outline:2px solid #1a9a48; background:#fff; }
+.sig-in.has { border-bottom-color:transparent; }
+@media print { .sig-in { border:none; } .sig-in::placeholder { color:transparent; } }
