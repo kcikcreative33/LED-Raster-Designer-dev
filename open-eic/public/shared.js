@@ -516,3 +516,14 @@ export function emptyProject(name) {
         locations: [], cables: [], channels: [],
     };
 }
+
+// "blue", "orange with black tracer": a strand's colour as words.
+export function strandColorWords(n, c) {
+    const num = parseInt(n, 10);
+    if (!Number.isFinite(num) || num < 1 || (c && c.labels === 'numbers')) return '';
+    const color = FIBER_COLORS[(num - 1) % 12][0].toLowerCase();
+    if (c && c.subunits) return `${FIBER_COLORS[(Math.ceil(num / 12) - 1) % 12][0].toLowerCase()} unit, ${color}`;
+    const tier = Math.floor((num - 1) / 12);
+    if (!tier) return color;
+    return `${color} with ${color === 'black' ? 'white' : 'black'} tracer${tier > 1 ? ` x${tier}` : ''}`;
+}

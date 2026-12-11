@@ -2,7 +2,7 @@
 // pick the end you're standing at, then step through that end's patches one
 // at a time. Each end of a channel is checked off on its own, so one person
 // can patch each end at once.
-import {
+import { strandColorWords,
     patchOrder, inputEnd, linkEndAtCableEnd, connectorAt, converterText, strandName, strandSwatch, strandRole,
     channelTypeOf, cableTitle, lengthText, esc, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
 } from './shared.js';
@@ -10,15 +10,6 @@ import {
 // "Plug TAC 24 Red Fiber 7 (red) into CORE SWITCH SFP 1": the colour said
 // the way the strand reads ("blue", "orange with black tracer", "blue unit,
 // orange"), or '' on a cable labelled in numbers.
-export function strandColorWords(n, c) {
-    const num = parseInt(n, 10);
-    if (!Number.isFinite(num) || num < 1 || (c && c.labels === 'numbers')) return '';
-    const color = FIBER_COLORS[(num - 1) % 12][0].toLowerCase();
-    if (c && c.subunits) return `${FIBER_COLORS[(Math.ceil(num / 12) - 1) % 12][0].toLowerCase()} unit, ${color}`;
-    const tier = Math.floor((num - 1) / 12);
-    if (!tier) return color;
-    return `${color} with ${color === 'black' ? 'white' : 'black'} tracer${tier > 1 ? ` x${tier}` : ''}`;
-}
 const inkOn = hex => {
     const v = parseInt(hex.slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
     return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111' : '#fff';

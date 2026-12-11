@@ -2,7 +2,7 @@
 // pages: a landscape sheet with a title block across the top, the FIBER
 // diagram (one row per link, the pair flipped at the far end), then FIBER
 // (CONT.) with a strand map per cable and the fiber cable pull list.
-import { flowOf,
+import { flowOf, strandColorWords,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
     connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc, converterText, patchSignal, endPatched,
     barrelNames, throughEnd, inputEnd,
@@ -79,13 +79,10 @@ function barrelText(project, result, row, end) {
     if (r.kind === 'join') {
         const mine = r.ends[0][0] === link.id && r.ends[0][1] === end;
         const other = mine ? r.cable2 : r.cable;
-        const strands = rows.map(x => (mine ? x.strand2 : x.strand)).join(', ');
-        // "Barrel from SR": where the line comes from beyond the barrel
-        const far = throughEnd(project, result, link, end);
-        const farAsg = result.assignments[far.ch.id], farCab = farAsg && L_cable(project, farAsg.cableId);
-        const farLoc = farCab ? ((farAsg.reversed ? far.le === 'b' : far.le === 'a') ? farCab.fromLoc : farCab.toLoc) : '';
-        const where = ((project.locations || []).find(l => l.id === farLoc) || {}).name || (other.name || cableTitle(other));
-        return `⊂⊃ Barrel from ${where}`;
+        // "Barrel from TAC A #1 (blue)": the fiber and strand on the far side of the barrel
+        const nums = rows.map(x => (mine ? x.strand2 : x.strand));
+        const strandTxt = nums.map(n => { const w = strandColorWords(n, other); return `#${n}${w ? ` (${w})` : ''}`; }).join(', ');
+        return `⊂⊃ Barrel from ${other.name || cableTitle(other)} ${strandTxt}`;
     }
     const conv = end === 'a' ? link.aConv : link.bConv;
     return `⊂⊃ ${barrelNames(rows)} ${r.type} barrel${conv ? ` → ${String(r.out).replace(/ duplex$/, '')}→${String(conv).replace(/ duplex$/, '')} jumper` : ''}`;
