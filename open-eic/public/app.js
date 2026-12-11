@@ -288,7 +288,7 @@ function renderView() {
     if (tab === 'diagram') {
         const onlyConn = localGet('ofp.onlyConnected', '1') === '1';
         v.innerHTML = `<label class="dg-opts noprint"><span><input type="checkbox" id="only-conn"${onlyConn ? ' checked' : ''}> Show only connected</span><span style="color:#909090">Off: every strand of every fiber shows, and a free one can be clicked to add a channel there.</span></label>`
-            + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it to another strand or fiber, a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
+            + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it, mark it bad or add a barrel there; a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
             + renderDiagram(project, result, { all: !onlyConn });
         $('#only-conn').onchange = e => { localSet('ofp.onlyConnected', e.target.checked ? '1' : '0'); renderView(); };
         requestAnimationFrame(() => drawFans(v));
@@ -490,6 +490,23 @@ function setJoin(ch, le, id) {
     const prev = other[ok] && project.channels.find(x => x.id === other[ok]);
     if (prev && prev !== ch) for (const e of ['aJoin', 'bJoin']) if (prev[e] === other.id) delete prev[e];
     other[ok] = ch.id;
+}
+
+// "Add a barrel here", right on the sheet: each end of a channel, a barrel
+// (its out-side connector) and/or a coupling through to another channel there.
+function barrelRows(ch) {
+    if (!result.assignments[ch.id]) return '';
+    return `<div class="pop-bar"><div class="pop-bar-h">⊂⊃ Barrels</div>${['a', 'b'].map(le => {
+        const loc = endLocation(project, result, ch, le);
+        const others = project.channels.filter(x => x !== ch && result.assignments[x.id] && ['a', 'b'].some(e => endLocation(project, result, x, e) === loc));
+        return `<div class="pop-row"><label>${esc(locName(loc))}</label>
+            <select data-bar="${le}"${ch[le + 'Join'] ? ' disabled title="Coupled through: the barrel joins the two fibers"' : ''}>${opt('', 'No barrel', ch[le + 'Barrel'] || '')}${CONNECTORS.map(x => opt(x, `Barrel, out ${x}`, ch[le + 'Barrel'] || '')).join('')}</select>
+            <select data-join="${le}">${opt('', 'Ends here', ch[le + 'Join'] || '')}${others.map(x => opt(x.id, `Through to ${x.name || 'channel'}`, ch[le + 'Join'] || '')).join('')}</select></div>`;
+    }).join('')}</div>`;
+}
+function wireBarrelRows(root, ch, again) {
+    root.querySelectorAll('[data-bar]').forEach(sel => { sel.onchange = () => { const k = sel.dataset.bar + 'Barrel'; if (sel.value) ch[k] = sel.value; else delete ch[k]; changed(); again(); }; });
+    root.querySelectorAll('[data-join]').forEach(sel => { sel.onchange = () => { setJoin(ch, sel.dataset.join, sel.value); changed(); again(); }; });
 }
 
 // A channel: its type (which sets the strand count and how they run), the
@@ -889,6 +906,9 @@ function singleRunForm() {
       <div class="full sub-grid" id="far"></div>
       <label class="f to-port"><span>To port</span><select name="toPort"></select></label>
       <label class="f full"><span>Run name (optional)</span><input type="text" name="runName" placeholder="e.g. Program return, Cam 4 add-on"></label>
+      <label class="f"><span>⊂⊃ Barrel at this end</span><select name="barA">${opt('', 'No barrel', '')}${CONNECTORS.map(x => opt(x, `Add a barrel here, out ${x}`, '')).join('')}</select></label>
+      <label class="f"><span>⊂⊃ Barrel at the far end</span><select name="barB">${opt('', 'No barrel', '')}${CONNECTORS.map(x => opt(x, `Add a barrel here, out ${x}`, '')).join('')}</select></label>
+      <label class="f full"><span>⊂⊃ At the far end, barrel through to</span><select name="joinB">${opt('', 'Nothing: the run ends there', '')}${project.channels.filter(x => result.assignments[x.id]).map(x => opt(x.id, `${x.name || 'Channel'} · ${(project.cables.find(k => k.id === x.cableId) || {}).name || ''}`, '')).join('')}</select></label>
       <p class="hint full" id="run-hint"></p>`;
     const wire = root => {
         const from = root.querySelector('[name=fromRack]'), fp = root.querySelector('[name=fromPort]');
@@ -945,6 +965,16 @@ function singleRunForm() {
         if (val(root, 'runName')) run.name = val(root, 'runName');
         project.runs.push(run);
         changed();
+        // Barrels go on the run's channel, now that it has its fiber.
+        const barA = val(root, 'barA'), barB = val(root, 'barB'), joinB = val(root, 'joinB');
+        const ch = project.channels.find(x => x.runId === run.id);
+        if (ch && (barA || barB || joinB)) {
+            const le = ['a', 'b'].find(e => endLocation(project, result, ch, e) === a.locId) || 'a', fe = le === 'a' ? 'b' : 'a';
+            if (barA) ch[le + 'Barrel'] = barA;
+            if (barB) ch[fe + 'Barrel'] = barB;
+            if (joinB) setJoin(ch, fe, joinB);
+            changed();
+        }
     }, wire);
 }
 
@@ -1309,6 +1339,7 @@ function strandPicker(id, x, y, cableId) {
           <button type="button" class="btn btn-sm" data-pop="addfiber" title="Add another fiber between these two places">+ Fiber</button></div>
         ${c ? `<div class="pop-grid${badMode ? ' badmode' : ''}">${grid}</div>` : '<div class="empty">No fiber between these places yet.</div>'}
         <div class="pop-row"><label class="chk"><input type="checkbox" data-pop="badmode"${badMode ? ' checked' : ''}> Click strands to mark them bad</label></div>
+        ${barrelRows(ch)}
         <div class="pop-row">${run ? `<input type="text" data-pop="name" value="${esc(run.name || '')}" placeholder="Run name (optional)">` : ''}
           <span class="grow"></span>
           ${run ? '' : '<button type="button" class="btn btn-sm" data-pop="edit">Edit channel…</button>'}
@@ -1319,6 +1350,7 @@ function strandPicker(id, x, y, cableId) {
         const again = cid => setTimeout(() => strandPicker(id, popPos.x, popPos.y, cid), 0);
         root.querySelector('[data-pop=fiber]').onchange = e => again(e.target.value);
         root.querySelector('[data-pop=badmode]').onchange = e => { badMode = e.target.checked; again(c && c.id); };
+        wireBarrelRows(root, ch, () => again(c && c.id));
         root.querySelector('[data-pop=addfiber]').onclick = () => {
             closePop();
             const pl = places || [project.locations[0]?.id, project.locations[1]?.id];
