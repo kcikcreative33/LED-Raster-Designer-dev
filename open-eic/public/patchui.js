@@ -4,8 +4,10 @@
 // can patch each end at once.
 import { strandColorWords,
     patchOrder, inputEnd, linkEndAtCableEnd, connectorAt, converterText, strandName, strandSwatch, strandRole,
-    channelTypeOf, cableTitle, lengthText, esc, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
+    channelTypeOf, cableTitle, lengthText, esc as escRaw, shedWord, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
 } from './shared.js';
+// Everything on paper goes through here, so a HUT always prints as a SHED.
+const esc = s => escRaw(shedWord(s));
 
 // "Plug TAC 24 Red Fiber 7 (red) into CORE SWITCH SFP 1": the colour said
 // the way the strand reads ("blue", "orange with black tracer", "blue unit,

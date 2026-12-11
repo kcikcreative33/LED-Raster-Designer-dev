@@ -4,9 +4,11 @@
 // (CONT.) with a strand map per cable and the fiber cable pull list.
 import { flowOf, strandColorWords,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
-    connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc, converterText, patchSignal, endPatched,
+    connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc as escRaw, shedWord, converterText, patchSignal, endPatched,
     barrelNames, throughEnd, inputEnd,
 } from './shared.js';
+// Everything on paper goes through here, so a HUT always prints as a SHED.
+const esc = s => escRaw(shedWord(s));
 
 export function lookup(project) {
     const byId = list => Object.fromEntries((list || []).map(x => [x.id, x]));

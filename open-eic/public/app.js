@@ -622,7 +622,7 @@ function quickChannelForm(at) {
         // Blank boxes fill themselves: the device is the place ("TRUCK"), the
         // port the next free one of its kind there ("RX 3").
         const sideF0 = st.aIsA ? 'A' : 'B', sideT0 = st.aIsA ? 'B' : 'A';
-        const prefix = { 'sdi-tx': ['TX', 'RX'], 'sdi-rx': ['RX', 'TX'], net: [`NET ${sideF0}`, `NET ${sideT0}`], audio: [`AUDIO ${sideF0}`, `AUDIO ${sideT0}`], camera: ['HUT', 'HUT'] }[k.id];
+        const prefix = { 'sdi-tx': ['TX', 'RX'], 'sdi-rx': ['RX', 'TX'], net: [`NET ${sideF0}`, `NET ${sideT0}`], audio: [`AUDIO ${sideF0}`, `AUDIO ${sideT0}`], camera: ['SHED', 'SHED'] }[k.id];
         const nextPort = (loc, devName, pre) => {
             let n = 0;
             const r = autoAssign(project);

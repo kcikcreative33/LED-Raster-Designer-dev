@@ -527,3 +527,10 @@ export function strandColorWords(n, c) {
     if (!tier) return color;
     return `${color} with ${color === 'black' ? 'white' : 'black'} tracer${tier > 1 ? ` x${tier}` : ''}`;
 }
+
+// Paperwork calls a camera unit a SHED, never a HUT ("HUT 3" reads "SHED 3").
+// A product name such as MultiDyne HUT-CP is left as it is.
+export function shedWord(s) {
+    return String(s ?? '').replace(/\b(HUT|Hut|hut)(S|s)?\b(?!-)/g, (m, w, pl) =>
+        (w === 'HUT' ? 'SHED' : w === 'Hut' ? 'Shed' : 'shed') + (pl ? (w === 'HUT' ? 'S' : 's') : ''));
+}
