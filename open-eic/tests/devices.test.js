@@ -135,18 +135,17 @@ test('shows from the first device build become runs', () => {
     assert.equal(at(p, 'Shed TX 1').bName, 'Truck');
 });
 
-test('a sheet holds one 24-strand block: a TAC 72 runs over three diagram and three strand map sheets', async () => {
+test('a sheet holds one 12-strand block (big print): a TAC 72 runs over five diagram sheets', async () => {
     const { renderDiagram, renderStrandMap } = await import('../public/render.js');
     const p = show();
     for (let i = 1; i <= 3; i++) connect(p, place(p, 'shed', `A${i}`, 'vv'), place(p, 'shed', `B${i}`, 'foh'));
     syncFibers(p);
     const res = autoAssign(p);
     const dg = renderDiagram(p, res), map = renderStrandMap(p, res);
-    assert.equal((dg.match(/<section class="sheet">/g) || []).length, 3);
-    for (const r of ['1–24', '25–48', '49–72']) {
-        assert.ok(dg.includes(`STRANDS ${r}`), `diagram ${r}`);
-        assert.ok(map.includes(`STRANDS ${r}`), `map ${r}`);
-    }
+    // the strands in use run 1-60: five diagram sheets of 12; the strand map stays 24 a sheet
+    assert.equal((dg.match(/<section class="sheet">/g) || []).length, 5);
+    for (const r of ['1–12', '13–24', '25–36', '37–48', '49–60']) assert.ok(dg.includes(`STRANDS ${r}`), `diagram ${r}`);
+    for (const r of ['1–24', '25–48', '49–72']) assert.ok(map.includes(`STRANDS ${r}`), `map ${r}`);
 });
 
 test('adding a fiber beside the auto one leaves patched runs where they are; new runs fill the new fiber first', () => {

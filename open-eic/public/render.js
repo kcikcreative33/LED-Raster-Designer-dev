@@ -52,7 +52,7 @@ function callout(n, title, caption) {
 function nameBox(row, end, side) {
     const ch = row.link;
     if (row.spare) return `<div class="box ${side} spare"><span>spare</span></div>`;
-    if (row.bar && row.bar[end].some(r => r.kind === 'join')) return `<div class="box ${side} barrel"><b>${esc(ch.name || 'Barreled line')}</b><span>⊂⊃ barrel panel · ${esc(row.bar[end][0].locName || '')}</span></div>`;
+    if (row.bar && row.bar[end].some(r => r.kind === 'join')) return `<div class="box ${side} barrel" title="${esc(ch.name || '')} · barrel panel ${esc(row.bar[end][0].locName || '')}"><b>⊂⊃&nbsp;Barrel</b></div>`;
     const name = (end === 'a' ? ch.aName : ch.bName) || '';
     return `<div class="box ${side}" data-box="${esc(ch.id)}" data-end="${end}" title="Click to change this device"><b>${esc(name || ch.name || '—')}</b></div>`;
 }
@@ -138,10 +138,11 @@ function sections(project, result, opts = {}) {
     // device to several places share a sheet, the device on the left.
     const merged = breakouts(out);
     out.length = 0; out.push(...merged);
-    // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
-    // goes on over more sheets, 1-24, 25-48..., and small fibers between the
+    // A sheet holds 12 strands at most, so the text can print big (14 pt and
+    // up) for people who have trouble seeing: a bigger fiber goes on over
+    // more sheets, 1-12, 13-24..., and small fibers between the
     // same two places share a sheet while they fit.
-    const PER = 24;
+    const PER = 12;
     const pages = [];
     for (const sec of out) {
         const blocks = [];
@@ -168,7 +169,7 @@ function sections(project, result, opts = {}) {
     return pages;
 }
 
-const SHORT = 12, PER_SHEET = 24;
+const SHORT = 12, PER_SHEET = 12;
 const strandsOf = sec => sec.rows.reduce((n, r) => n + r.asg.strands.length, 0);
 function breakouts(secs) {
     const hubsOf = sec => {
@@ -254,7 +255,7 @@ export function renderDiagram(project, result, opts = {}) {
             // what feeds it or where it goes, typed right here (patch mode fills the same)
             const sigIn = end => {
                 const v = patchSignal(link, end), src = end === inputEnd(link);
-                return `<input class="sig-in${v ? ' has' : ''}" data-sig="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="${src ? '+ source' : '+ destination'}" title="${src ? 'Source: what feeds it here' : 'Destination: where it goes here'}" size="${Math.max(8, v.length + 1)}">`;
+                return `<input class="sig-in${v ? ' has' : ''}" data-sig="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="+" title="${src ? 'Add the source: what feeds it here' : 'Add the destination: where it goes here'}" size="${v ? v.length + 1 : 1}">`;
             };
             const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || '') + ' ' + sigIn(end));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
@@ -467,9 +468,10 @@ export function drawFans(root) {
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);
         const tall = dg.offsetHeight;
-        const k = Math.min(1, room / natural, roomH > 0 ? roomH / tall : 1);
-        if (k >= 0.995) { dg.style.width = ''; continue; }
-        // shrunk, it still reaches both edges of the sheet: the cable column
+        // grow small sheets and shrink full ones, so the drawing always fills the page
+        const k = Math.min(1.6, room / natural, roomH > 0 ? roomH / tall : 1.6);
+        if (Math.abs(k - 1) < 0.005) { dg.style.width = ''; continue; }
+        // scaled, it still reaches both edges of the sheet: the cable column
         // takes up the slack, so the room under it is left for notes
         dg.style.width = `${room / k / unit}cqw`;
         dg.style.transform = `scale(${k})`;

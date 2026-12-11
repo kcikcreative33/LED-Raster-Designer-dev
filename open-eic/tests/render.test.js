@@ -41,7 +41,8 @@ test('a long fiber between two places keeps its own sheet', () => {
         p.racks.push(a, b);
         matchPorts(p, a, b).filter(m => m.b).forEach(m => p.runs.push(makeRun(a, m.a, { rack: b, port: m.b })));
     });
-    assert.equal(sheets(html), 2);
+    // the LED sheet, then the shed fiber over two sheets of 12 strands
+    assert.equal(sheets(html), 3);
 });
 
 test('each end is checked off on its own side; the fiber counts patched ends; notes print', () => {
