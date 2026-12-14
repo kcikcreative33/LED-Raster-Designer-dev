@@ -90,6 +90,20 @@ function barrelText(project, result, row, end) {
     return `⊂⊃ ${barrelNames(rows)} ${r.type} barrel${conv ? ` → ${String(r.out).replace(/ duplex$/, '')}→${String(conv).replace(/ duplex$/, '')} jumper` : ''}`;
 }
 
+// "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)": the strands either side of a
+// barrel, read left to right as the sheet reads (the far fiber first on the left).
+function barrelJoinLabel(row, end, side) {
+    const rows = row.bar[end].filter(x => x.kind === 'join');
+    const one = (cab, n) => { const w = strandColorWords(n, cab); return `${cab.name || cableTitle(cab)} ${n}${w ? ` (${w})` : ''}`; };
+    const mineFirst = x => x.ends[0][0] === row.link.id && x.ends[0][1] === end;
+    // one line per strand pair: each strand here meets one strand there
+    return rows.map(x => {
+        const here = one(mineFirst(x) ? x.cable : x.cable2, mineFirst(x) ? x.strand : x.strand2);
+        const there = one(mineFirst(x) ? x.cable2 : x.cable, mineFirst(x) ? x.strand2 : x.strand);
+        return side === 'l' ? `${there} to ${here}` : `${here} to ${there}`;
+    });
+}
+
 // One sheet per pair of locations; left is the pair's first-made location.
 // Rows run in fiber order, then strand order, as the patch sheet reads.
 function sections(project, result, opts = {}) {
@@ -108,7 +122,7 @@ function sections(project, result, opts = {}) {
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
         const bar = { a: barsAt(result, link.id, 'a', L), b: barsAt(result, link.id, 'b', L) };
-        const nameAt = end => (bar[end].some(r => r.kind === 'join') ? `#barrel|${link.name || link.id}` : '')
+        const nameAt = end => (bar[end].some(r => r.kind === 'join') ? `#barrel|${link.id}` : '')
             || ((end === 'a' ? link.aName : link.bName) || '').trim().toLowerCase() || `#${link.id}`;
         pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId, bar });
     }
@@ -224,7 +238,7 @@ export function renderDiagram(project, result, opts = {}) {
         };
         const row0 = 2;
         let cells = '';
-        for (const [start, k] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
+        for (const [start, k, key] of spans('ld')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
         // one cable bubble per fiber, its channels fanning in from both sides
         // (drawFans draws the lines once the sheet is on screen)
         for (const [start, k, cid] of spans('cab')) {
@@ -237,7 +251,7 @@ export function renderDiagram(project, result, opts = {}) {
             cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:5;grid-row:${row0 + start} / span ${k}">
                 <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${esc(pill)}${tally ? `<b class="tally${done === ends ? ' all' : ''}">${esc(tally)}</b>` : ''}</span></div>`;
         }
-        for (const [start, k] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
+        for (const [start, k, key] of spans('rd')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach((row, i) => {
             const { link, asg, leftEnd, rightEnd } = row;
             const c = L.cable[asg.cableId];
@@ -264,13 +278,20 @@ export function renderDiagram(project, result, opts = {}) {
                 const t = b || converterText(link, c, end);
                 return `<div class="dg-cell ch${t ? ' ext' : ''}" ${d} style="grid-column:${col};grid-row:${r}">${t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''}</div>`;
             };
-            cells += `
+            // a barrel through to another fiber is one box over the device,
+            // port and barrel columns: "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)"
+            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 3;grid-row:${r}"><div class="box ${side} barrel"><b>⊂⊃ Barrel:</b>${barrelJoinLabel(row, end, side).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
+            const leftCells = joined(leftEnd) ? merged(leftEnd, 1, 'l') : `
                 <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                ${conv(leftEnd, 3)}
-                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:4;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:6;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                ${conv(leftEnd, 3)}`;
+            const rightCells = joined(rightEnd) ? merged(rightEnd, 7, 'r') : `
                 ${conv(rightEnd, 7)}
                 <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:8;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+            cells += `
+                ${leftCells}
+                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:4;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:6;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                ${rightCells}`;
         });
         const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
               <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
