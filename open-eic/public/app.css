@@ -203,7 +203,7 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .dg-dev { display:flex; padding:.35cqw 0; }
 .dg-dev .box { flex:1; min-width:8cqw; position:relative; z-index:1; background:#fff; border:2px solid var(--ink); padding:.8cqw .8cqw;
   display:flex; flex-direction:column; justify-content:center; gap:.15cqw; min-width:0; }
-.dg-dev .box.l { align-items:center; text-align:center; }
+.dg-dev .box.l, .dg-dev .box.r { align-items:center; text-align:center; }
 .dg-dev .box b { font-size:2.5cqw; font-weight:800; line-height:1.15; white-space:normal; overflow-wrap:normal; }
 .dg-dev .box .model { color:#111; font-size:1.8cqw; }
 .dg-dev .box span { font-size:1.8cqw; color:#333; }
@@ -340,14 +340,14 @@ table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330;
 .dg-dev .box.barrel { border:2px dashed #b07d00; background:#fff6dc; }
 .dg-dev .box.barrel b { color:#5a3f00; }
 .dg-dev.bar-join { padding:.35cqw 0; }
-.dg-dev.bar-join .box { justify-content:center; text-align:left; }
+.dg-dev.bar-join .box { justify-content:center; text-align:center; }
 .dg-dev.bar-join { contain:inline-size; min-width:24cqw; }
-.dg-dev.bar-join .box { align-items:flex-start; }
+.dg-dev.bar-join .box { align-items:center; }
 .dg-dev.bar-join .box b, .dg-dev.bar-join .box span { font-size:1.8cqw; font-weight:800; color:#5a3f00; line-height:1.2; }
 .dg-dev.bar-join.pt .box { border-color:#1a9a48; background:#e3f5e8; }
 .conv.bar { border-color:#b07d00; background:#fff6dc; color:#5a3f00; font-weight:700; }
 table.map.barrels td, table.map.barrels th { text-align:left; }
-.conv { position:relative; z-index:1; background:#fff; border:1.5px dashed #333; border-radius:.4cqw; padding:.2cqw .6cqw; margin:0 .5cqw; font-size:1.8cqw; white-space:normal; max-width:14cqw; line-height:1.2; }
+.conv { position:relative; z-index:1; background:#fff; border:1.5px dashed #333; border-radius:.4cqw; padding:.2cqw .6cqw; margin:0 .5cqw; font-size:1.8cqw; white-space:normal; max-width:14cqw; line-height:1.2; text-align:center; }
 table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 
 /* print the colours: strand swatches, port tabs, bad-strand stripes */
