@@ -468,7 +468,7 @@ export function drawFans(root) {
     // Sizes are kept in cqw (hundredths of the sheet's width) so the same
     // fit holds when the sheet is printed at a different size.
     for (const dg of root.querySelectorAll('.dg')) {
-        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = '';
+        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = ''; dg.style.rowGap = '';
         const sheet = dg.closest('.sheet');
         // 1cqw is a hundredth of the sheet's content box (inside its padding)
         const sc = sheet && getComputedStyle(sheet);
@@ -490,11 +490,15 @@ export function drawFans(root) {
         const tall = dg.offsetHeight;
         // grow small sheets and shrink full ones, so the drawing always fills the page
         const k = Math.min(1.6, room / natural, roomH > 0 ? roomH / tall : 1.6);
-        if (Math.abs(k - 1) < 0.005) { dg.style.width = ''; continue; }
         // scaled, it still reaches both edges of the sheet: the cable column
-        // takes up the slack, so the room under it is left for notes
-        dg.style.width = `${room / k / unit}cqw`;
-        dg.style.transform = `scale(${k})`;
+        // takes up the slack
+        dg.style.width = Math.abs(k - 1) < 0.005 ? '' : `${room / k / unit}cqw`;
+        if (Math.abs(k - 1) >= 0.005) dg.style.transform = `scale(${k})`;
+        // when the width is what holds it back, spread the rows out so the
+        // drawing still runs down to the notes strip at the bottom
+        const rows = getComputedStyle(dg).gridTemplateRows.split(' ').length;
+        const slack = roomH - dg.offsetHeight * k;
+        if (roomH > 0 && slack > 4 && rows > 12) dg.style.rowGap = `${slack / k / (rows - 1) / unit}cqw`;
         dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
