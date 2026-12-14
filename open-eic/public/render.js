@@ -152,11 +152,10 @@ function sections(project, result, opts = {}) {
     // device to several places share a sheet, the device on the left.
     const merged = breakouts(out);
     out.length = 0; out.push(...merged);
-    // A sheet holds 12 strands at most, so the text can print big (14 pt and
-    // up) for people who have trouble seeing: a bigger fiber goes on over
-    // more sheets, 1-12, 13-24..., and small fibers between the
+    // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
+    // goes on over more sheets, 1-24, 25-48..., and small fibers between the
     // same two places share a sheet while they fit.
-    const PER = 12;
+    const PER = 24;
     const pages = [];
     for (const sec of out) {
         const blocks = [];
@@ -183,7 +182,7 @@ function sections(project, result, opts = {}) {
     return pages;
 }
 
-const SHORT = 12, PER_SHEET = 12;
+const SHORT = 12, PER_SHEET = 24;
 const strandsOf = sec => sec.rows.reduce((n, r) => n + r.asg.strands.length, 0);
 function breakouts(secs) {
     const hubsOf = sec => {
