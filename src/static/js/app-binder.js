@@ -1900,6 +1900,8 @@ class _Binder {
         // rides a Cat snake (owner, 2026-11-18: with fiber or without).
         if (opts.fiber === true && !scopeLayer) {
             this._bFiberSheets(book);
+            // the Fiber Plan tab's drawing on one sheet (app-fiber-plan.js)
+            if (typeof this._bFiberRunSheet === 'function') this._bFiberRunSheet(book);
             this._bCatSnakeSheets(book);
         }
         if (opts.pull) this._bPullSheets(book, positions);
