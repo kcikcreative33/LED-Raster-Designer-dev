@@ -616,15 +616,25 @@ Object.assign(CanvasRenderer.prototype, {
             // inward so it stays fully inside the screen.
             // A spaced label ("SR A1") stacks at the spaces instead of
             // inflating the circle - see _layoutCircleLabel.
-            const sizeLabel = (label) => {
-                this.ctx.font = `bold ${labelSize}px ${projectFontFamily()}`;
-                const padding = Math.max(4, labelSize * 0.2);
-                const layout = this._layoutCircleLabel(
-                    label, labelSize, labelSize * 1.2, padding);
-                return { size: labelSize, radius: layout.radius, lines: layout.lines };
+            // Owner, 2026-12-20: a main or redundant label is never wider
+            // than the cabinet it sits on - "make them smaller so each fits
+            // inside a single panel's square" - so neighbors stop
+            // overlapping. The text steps down from the user's size until
+            // the disc fits the panel's shorter side.
+            const sizeLabel = (label, panel) => {
+                const fit = panel ? Math.min(panel.width, panel.height) * 0.96 : Infinity;
+                let size = labelSize, layout;
+                for (;;) {
+                    this.ctx.font = `bold ${size}px ${projectFontFamily()}`;
+                    const padding = Math.max(size < 10 ? 1 : 4, size * 0.2);
+                    layout = this._layoutCircleLabel(label, size, size * 1.2, padding);
+                    if (layout.radius * 2 <= fit || size <= 4) break;
+                    size = Math.max(4, Math.floor(size * 0.9));
+                }
+                return { size, radius: layout.radius, lines: layout.lines };
             };
-            const primaryFit = sizeLabel(primaryLabel);
-            const returnFit = sizeLabel(returnLabel);
+            const primaryFit = sizeLabel(primaryLabel, firstPanel);
+            const returnFit = sizeLabel(returnLabel, lastPanel);
 
             const shiftIntoBounds = (px, py, radius) => {
                 if (px - radius < layerLeft) px = layerLeft + radius;
