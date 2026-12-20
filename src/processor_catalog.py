@@ -2913,12 +2913,23 @@ def resolved_fiber_links(cvt):
     return out
 
 
-def fiber_link_need(cvt, cable=None):
+def fiber_link_bidi(cvt, key=None):
+    """Whether one link of a box runs BiDi: its own switch where it has
+    one (`linkBidi`, per OPT - owner 2026-12-20: "need BiDi per OPT
+    interface"), else the box's."""
+    modes = (cvt or {}).get('linkBidi')
+    if key is not None and isinstance(modes, dict) and key in modes:
+        return bool(modes[key])
+    return bool((cvt or {}).get('bidi'))
+
+
+def fiber_link_need(cvt, cable=None, key=None):
     """Strands per link on this box: 1 with BiDi, else 2 - and one channel
-    of a Cat snake (`cable`), whatever the box."""
+    of a Cat snake (`cable`), whatever the box. With `key`, that link's own
+    BiDi switch counts first."""
     if (cable or {}).get('kind') == CAT_SNAKE:
         return 1
-    return 1 if (cvt or {}).get('bidi') else 2
+    return 1 if fiber_link_bidi(cvt, key) else 2
 
 
 def fiber_default_name(project, kind):
@@ -3438,7 +3449,7 @@ def check_fiber_link(boxes, cables, box_id, key, cable_id, strands,
     if strands is None:
         return None
     if need is None:
-        need = fiber_link_need(raw, cable)
+        need = fiber_link_need(raw, cable, key)
     if not isinstance(strands, list) or any(
             isinstance(s, bool) or not isinstance(s, int) for s in strands):
         return 'strands must be a list of strand numbers.'
@@ -3558,6 +3569,7 @@ def settle_fiber(project, used_before=None):
     for bid, entry in sorted(boxes.items(), key=lambda kv: kv[1]['order']):
         if entry['raw'].get('bidi') and not entry['res'].get('bidiAllowed'):
             entry['raw'].pop('bidi', None)
+            entry['raw'].pop('linkBidi', None)
             refit_fiber_bidi(boxes, cables, bid, False)
             changed = True
     taken = set()
@@ -3585,7 +3597,7 @@ def settle_fiber(project, used_before=None):
                 continue
             positions = fiber_cable_positions(cable)
             strands = link['strands']
-            if len(strands) != fiber_link_need(raw, cable) \
+            if len(strands) != fiber_link_need(raw, cable, key) \
                     or len(set(strands)) != len(strands) \
                     or any(s not in positions for s in strands) \
                     or any((link['cable'], s) in taken for s in strands):
@@ -3863,7 +3875,7 @@ def _refit_past_bad(cable, first, taken):
     return free[:2] if len(free) > 1 else None
 
 
-def refit_fiber_bidi(boxes, cables, box_id, on):
+def refit_fiber_bidi(boxes, cables, box_id, on, keys=None):
     """Re-fit one box's links to its BiDi switch, in place.
 
     Switched ON, each link keeps its first strand, or its second where the
@@ -3878,7 +3890,9 @@ def refit_fiber_bidi(boxes, cables, box_id, on):
     links = resolved_fiber_links(raw)
     cleared = []
     if on:
-        for link in links.values():
+        for lkey, link in links.items():
+            if keys is not None and lkey not in keys:
+                continue
             if 'strands' in link:
                 bad = fiber_bad_strands(cables.get(link['cable']))
                 good = [s for s in link['strands'] if s not in bad]
@@ -3889,6 +3903,8 @@ def refit_fiber_bidi(boxes, cables, box_id, on):
     else:
         taken = fiber_strands_taken(boxes)
         for key in list(links):
+            if keys is not None and key not in keys:
+                continue
             link = links[key]
             if 'copper' in link:
                 continue
@@ -4977,6 +4993,10 @@ def resolve_card(card, proc):
             # Whether a link may be copper instead of fiber (the XD).
             'copperLinks': bool(cvt_device.get('copperLinks')),
             'bidi': bool(cvt.get('bidi')),
+            # each link's own BiDi switch where it has one (per OPT)
+            'linkBidi': {str(k): bool(v) for k, v in
+                         (cvt.get('linkBidi') or {}).items()}
+            if isinstance(cvt.get('linkBidi'), dict) else {},
             'bidiAllowed': fiber_bidi_allowed(cvt_device),
             # 'single' or 'multi' where the catalog says which fiber the
             # box takes (a CVT10-S, a CVT10-M), else None: the tray, its
