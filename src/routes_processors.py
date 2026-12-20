@@ -1852,6 +1852,42 @@ def update_fiber_cable(cable_id):
     return _state()
 
 
+@processors_bp.route('/api/fiber-cables/<cable_id>', methods=['DELETE'])
+def delete_fiber_cable(cable_id):
+    """Take one cable out of the show (Fiber Plan Delete, owner
+    2026-12-20): every box link on it is cleared and every barrel that
+    joins it goes with it. One request, so one undo step."""
+    cable = _find_fiber_cable(cable_id)
+    if not cable:
+        return jsonify({'error': 'Fiber cable not found'}), 404
+    cleared = []
+    for box_id, entry in _fiber_boxes().items():
+        raw = entry['raw']
+        links = raw.get('fiberLinks') or {}
+        for key in [k for k, v in links.items()
+                    if isinstance(v, dict) and v.get('cable') == cable_id]:
+            links.pop(key)
+            cleared.append(f'{box_id}:{key}')
+        if 'fiberLinks' in raw and not links:
+            raw.pop('fiberLinks', None)
+    left = [c for c in catalog.show_fiber_cables(app.current_project)
+            if not (isinstance(c, dict) and c.get('id') == cable_id)]
+    if left:
+        app.current_project['fiberCables'] = left
+    else:
+        app.current_project.pop('fiberCables', None)
+    plan = app.current_project.get('fiberPlan')
+    barrels = []
+    if isinstance(plan, dict) and isinstance(plan.get('barrels'), list):
+        keep = [b for b in plan['barrels'] if not (isinstance(b, dict) and (
+            b.get('from') == cable_id or b.get('to') == cable_id))]
+        barrels = [b.get('id') for b in plan['barrels'] if b not in keep]
+        plan['barrels'] = keep
+    log_event('fiber_cable_delete', {'id': cable_id, 'name': cable.get('name'),
+                                     'links': cleared, 'barrels': barrels})
+    return _state()
+
+
 def _strand_cable(cable_id):
     """The fiber cable a strand route works on: (cable, None), or (None,
     the refusal)."""
