@@ -445,12 +445,16 @@ def test_a_move_in_the_tab_is_kept_with_the_show_as_one_undo_step(page):
     pg.wait_for_function("() => window.app._fp && window.app._fp.active && window.app._fp.model")
     at = pg.evaluate("() => window.app.historyIndex")
     unit = f'cab:{ids["cables"][1]}'
-    pg.evaluate("(k) => window.app._fpMoveUnits([k], 30, 50)", unit)
+    # (to a clear place: one let go on another unit settles clear of it, and
+    # a move is from where the unit is drawn, which can be aside of its own
+    # place for the unit over it - test_fiber_plan_patching)
+    aside = pg.evaluate("(k) => window.app._fpPushed(k)", unit)
+    pg.evaluate("(k) => window.app._fpMoveUnits([k], 30, 1500)", unit)
     pg.wait_for_function("(k) => ((window.app.project.fiberPlan || {}).layout || {})[k]", arg=unit)
     pg.wait_for_function("() => !(window.app._historyWritesOut > 0)")
     assert pg.evaluate("() => window.app.historyIndex") == at + 1
     stored = pg.evaluate("() => fetch('/api/project').then(r => r.json()).then(p => p.fiberPlan.layout)")
-    assert stored == {unit: {'dx': 30, 'dy': 50}}
+    assert stored == {unit: {'dx': 30, 'dy': 1500 + aside}}
     pg.evaluate("() => window.app.undo()")
     pg.wait_for_function("(k) => !((window.app.project.fiberPlan || {}).layout || {})[k]", arg=unit)
     pg.click('[data-mode="pixel-map"]')
