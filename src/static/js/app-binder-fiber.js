@@ -459,7 +459,30 @@ class _BinderFiber {
         const kind = copper ? (this.copperNameSaysKind(name, copper.copper) ? '' : copper.copper) : this.fiberCableTypeText(c);
         return { name, kind: kind === name ? '' : kind,
                  length: has ? this.pullLengthText(ft, copper ? undefined : this.fiberStockKind(c)) : 'no length',
-                 warn: !has || !!(copper && this.copperOverText(copper)) };
+                 warn: !has || !!(copper && this.copperOverText(copper)),
+                 // the fiber(s) that run into this one through a barrel (the
+                 // Fiber Plan, owner 2026-12-20: "show both fibers")
+                 via: copper ? [] : this._bfdBarrelHomes(c) };
+    }
+
+    // The fibers a barrel joins ahead of this cable, home run first: each
+    // { name, kind, length, at } - at: where the barrel is.
+    _bfdBarrelHomes(cable) {
+        if (typeof this.fiberPlanBarrels !== 'function' || !cable) return [];
+        const out = [], seen = new Set();
+        for (const bar of this.fiberPlanBarrels()) {
+            if (bar.to !== cable.id || seen.has(bar.from)) continue;
+            seen.add(bar.from);
+            const up = this.getFiberCable(bar.from);
+            if (!up) continue;
+            const ft = this.parseCableLength(up.ft);
+            const has = Number.isFinite(ft) && ft > 0;
+            const beach = bar.beachId && typeof this.getBeaches === 'function'
+                ? (this.getBeaches().find(b => b.id === bar.beachId) || {}).name : '';
+            out.push({ name: up.name || this.fiberKindWord(up.kind), kind: this.fiberCableTypeText(up),
+                       length: has ? this.pullLengthText(ft, this.fiberStockKind(up)) : 'no length', at: beach || '' });
+        }
+        return out;
     }
 
     // The strands in a plug as the drawing sets them (_bfPlug), or a Cat
@@ -651,7 +674,15 @@ class _BinderFiber {
     _bfdBubble(book, cols, item, tight) {
         const room = cols.w.cable - F_PAD * 2;
         const { name, kind, length, warn } = item.words;
-        const lines = this._bfdLines(book, name, FZ.cable, 700, room).map(text => ({ text, size: FZ.cable, weight: 700 }));
+        const lines = [];
+        // a barrel ahead of this cable: its home run on top, the barrel
+        // between, this fiber below - both fibers on the page
+        for (const v of (item.words.via || [])) {
+            this._bfdLines(book, v.name, FZ.cable, 700, room).forEach(text => lines.push({ text, size: FZ.cable, weight: 700 }));
+            lines.push({ text: [v.kind, v.length].filter(Boolean).join(' · '), size: FZ.small, weight: 400, color: MUTED });
+            lines.push({ text: v.at ? `barrel at ${v.at}` : 'barrel', size: FZ.small, weight: 700 });
+        }
+        lines.push(...this._bfdLines(book, name, FZ.cable, 700, room).map(text => ({ text, size: FZ.cable, weight: 700 })));
         if (item.parts > 1) lines.push({ text: `${item.part} of ${item.parts}`, size: FZ.small, weight: 400, color: MUTED });
         const one = `${kind} · ${length}`;
         if (tight && kind && !warn && this._bfW(book, one, FZ.kind, 700) <= room) lines.push({ text: one, size: FZ.kind, weight: 700 });
