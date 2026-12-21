@@ -1,0 +1,1 @@
+Pixel-art sprites for every device in the app's processor catalog (from kman1898/LED-Raster-Designer, branch dev/draft, src/static/img/fiber-plan), rendered to PNG at 5x so a Google Sheet can show them with =IMAGE(). audit-data.json is the rack-unit cross-check behind the "LRD ART" sheet.
